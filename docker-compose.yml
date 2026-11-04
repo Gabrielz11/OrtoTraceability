@@ -1,24 +1,146 @@
 name: ortotraceability
 
 services:
+    app:
+        build:
+            context: .
+            dockerfile: Dockerfile
+        container_name: ortotraceability-app
+        restart: unless-stopped
+        ports:
+            - "8000:8000"
+        environment:
+            APP_ENV: local
+            APP_DEBUG: 'true'
+            APP_URL: http://localhost:8000
+            DB_CONNECTION: mysql
+            DB_HOST: mysql
+            DB_PORT: 3306
+            DB_DATABASE: ${DB_DATABASE:-ortotraceability}
+            DB_USERNAME: ${DB_USERNAME:-sail}
+            DB_PASSWORD: ${DB_PASSWORD:-password}
+            CACHE_STORE: redis
+            SESSION_DRIVER: redis
+            QUEUE_CONNECTION: redis
+            REDIS_HOST: redis
+            REDIS_PORT: 6379
+            REDIS_CLIENT: predis
+            BROADCAST_CONNECTION: reverb
+            REVERB_APP_ID: ${REVERB_APP_ID:-995516}
+            REVERB_APP_KEY: ${REVERB_APP_KEY:-3dmuetrgqwx7aioijt0i}
+            REVERB_APP_SECRET: ${REVERB_APP_SECRET:-0z9jl9g0dwrgtexh2h9c}
+            REVERB_HOST: "reverb"
+            REVERB_PORT: 8080
+            REVERB_SCHEME: http
+            PHP_CLI_SERVER_WORKERS: 4
+        command: ["app"]
+        depends_on:
+            mysql:
+                condition: service_healthy
+            redis:
+                condition: service_healthy
+        networks:
+            - app-network
+
+    queue:
+        build:
+            context: .
+            dockerfile: Dockerfile
+        container_name: ortotraceability-queue
+        restart: unless-stopped
+        environment:
+            APP_ENV: local
+            APP_DEBUG: 'true'
+            DB_CONNECTION: mysql
+            DB_HOST: mysql
+            DB_PORT: 3306
+            DB_DATABASE: ${DB_DATABASE:-ortotraceability}
+            DB_USERNAME: ${DB_USERNAME:-sail}
+            DB_PASSWORD: ${DB_PASSWORD:-password}
+            CACHE_STORE: redis
+            SESSION_DRIVER: redis
+            QUEUE_CONNECTION: redis
+            REDIS_HOST: redis
+            REDIS_PORT: 6379
+            REDIS_CLIENT: predis
+            BROADCAST_CONNECTION: reverb
+            REVERB_APP_ID: ${REVERB_APP_ID:-995516}
+            REVERB_APP_KEY: ${REVERB_APP_KEY:-3dmuetrgqwx7aioijt0i}
+            REVERB_APP_SECRET: ${REVERB_APP_SECRET:-0z9jl9g0dwrgtexh2h9c}
+            REVERB_HOST: "reverb"
+            REVERB_PORT: 8080
+            REVERB_SCHEME: http
+        command: ["queue"]
+        depends_on:
+            mysql:
+                condition: service_healthy
+            redis:
+                condition: service_healthy
+            app:
+                condition: service_started
+        networks:
+            - app-network
+
+    reverb:
+        build:
+            context: .
+            dockerfile: Dockerfile
+        container_name: ortotraceability-reverb
+        restart: unless-stopped
+        ports:
+            - "8080:8080"
+        environment:
+            APP_ENV: local
+            APP_DEBUG: 'true'
+            DB_CONNECTION: mysql
+            DB_HOST: mysql
+            DB_PORT: 3306
+            DB_DATABASE: ${DB_DATABASE:-ortotraceability}
+            DB_USERNAME: ${DB_USERNAME:-sail}
+            DB_PASSWORD: ${DB_PASSWORD:-password}
+            CACHE_STORE: redis
+            SESSION_DRIVER: redis
+            QUEUE_CONNECTION: redis
+            REDIS_HOST: redis
+            REDIS_PORT: 6379
+            REDIS_CLIENT: predis
+            BROADCAST_CONNECTION: reverb
+            REVERB_APP_ID: ${REVERB_APP_ID:-995516}
+            REVERB_APP_KEY: ${REVERB_APP_KEY:-3dmuetrgqwx7aioijt0i}
+            REVERB_APP_SECRET: ${REVERB_APP_SECRET:-0z9jl9g0dwrgtexh2h9c}
+            REVERB_HOST: "0.0.0.0"
+            REVERB_PORT: 8080
+            REVERB_SCHEME: http
+        command: ["reverb"]
+        depends_on:
+            mysql:
+                condition: service_healthy
+            redis:
+                condition: service_healthy
+            app:
+                condition: service_started
+        networks:
+            - app-network
+
     mysql:
         image: 'mysql:8.0'
         container_name: ortotraceability-mysql
+        restart: unless-stopped
         ports:
             - '${DB_PORT:-3306}:3306'
         environment:
-            MYSQL_ROOT_PASSWORD: '${DB_PASSWORD}'
+            MYSQL_ROOT_PASSWORD: '${DB_PASSWORD:-password}'
             MYSQL_ROOT_HOST: '%'
-            MYSQL_DATABASE: '${DB_DATABASE}'
-            MYSQL_USER: '${DB_USERNAME}'
-            MYSQL_PASSWORD: '${DB_PASSWORD}'
+            MYSQL_DATABASE: '${DB_DATABASE:-ortotraceability}'
+            MYSQL_USER: '${DB_USERNAME:-sail}'
+            MYSQL_PASSWORD: '${DB_PASSWORD:-password}'
             MYSQL_ALLOW_EMPTY_PASSWORD: 1
         volumes:
             - 'mysql_data:/var/lib/mysql'
         networks:
             - app-network
         healthcheck:
-            test: ["CMD", "mysqladmin", "ping", "-p${DB_PASSWORD}"]
+            test: ["CMD", "mysqladmin", "ping", "-p${DB_PASSWORD:-password}"]
             retries: 10
             timeout: 5s
             interval: 5s
@@ -26,6 +148,7 @@ services:
     redis:
         image: redis:7-alpine
         container_name: ortotraceability-redis
+        restart: unless-stopped
         ports:
             - '6379:6379'
         volumes:

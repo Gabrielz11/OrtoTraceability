@@ -144,7 +144,21 @@ graph TD
 
 ## Installation and Setup
 
-### Prerequisites
+### Quick Start with Docker (Recommended)
+You can run the entire stack (Database, Redis, Web App, Queue Workers, and WebSockets) with a single command:
+
+```bash
+docker compose up -d --build
+```
+> [!NOTE]
+> The container automatically runs migrations, database seeds, and sets up the environment. Once running, access:
+> - **Web App**: [http://localhost:8000](http://localhost:8000)
+> - **Credentials**: `admin@demo.com` / `password`
+> - **WebSockets**: `ws://localhost:8080`
+
+---
+
+### Manual Setup (Without Full Docker)
 - [Docker](https://www.docker.com/) & Docker Compose
 - [Composer](https://getcomposer.org/)
 - [Node.js](https://nodejs.org/) (for frontend asset compilation)

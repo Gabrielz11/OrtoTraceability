@@ -1,0 +1,15 @@
+.git
+.github
+.idea
+.vscode
+node_modules
+npm-debug.log
+yarn-error.log
+storage/*.key
+storage/framework/cache/*
+storage/framework/sessions/*
+storage/framework/views/*
+storage/logs/*
+.phpunit.result.cache
+app.zip
+

@@ -40,3 +40,7 @@ Thumbs.db
 # Documentation
 *.md
 !README.md
+
+# Local tooling and archives
+/.claude
+*.zip

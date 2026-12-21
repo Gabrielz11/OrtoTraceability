@@ -3,6 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Modules\Audit\Models\AuditEvent;
+use App\Modules\AuditEngine\Application\Services\DeterministicAuditEngineService;
+use App\Modules\AuditEngine\Domain\Models\AuditRun;
+use App\Modules\AuditEngine\Domain\Models\Finding;
+use App\Modules\Billing\Application\Services\BillingObservationService;
+use App\Modules\Billing\Domain\Models\BillingObservation;
+use App\Modules\Evidence\Application\Services\EvidenceService;
+use App\Modules\Evidence\Domain\Models\EvidenceLink;
 use App\Modules\Kit\Domain\Models\KitTemplate;
 use App\Modules\Material\Domain\Models\Material;
 use App\Modules\Stock\Domain\Models\ProductTemplate;
@@ -18,6 +25,9 @@ class SurgeryController extends Controller
     public function __construct(
         private readonly SurgeryService $surgeryService,
         private readonly SurgeryMaterialService $materialService,
+        private readonly EvidenceService $evidenceService,
+        private readonly BillingObservationService $billingService,
+        private readonly DeterministicAuditEngineService $auditEngine,
     ) {}
 
     public function index(Request $request)
@@ -90,6 +100,30 @@ class SurgeryController extends Controller
 
         $surgery->load(['materials', 'kits.kitTemplate', 'authorization.items']);
 
+        $evidences = EvidenceLink::with('evidence')
+            ->where('entity_type', 'surgery')
+            ->where('entity_id', $surgery->id)
+            ->latest('id')
+            ->get()
+            ->pluck('evidence')
+            ->filter()
+            ->unique('id')
+            ->values();
+
+        $billingObservations = BillingObservation::with('lines.product')
+            ->where('surgery_id', $surgery->id)
+            ->latest('id')
+            ->get();
+
+        $auditRuns = AuditRun::with('occurrences')
+            ->where('surgery_id', $surgery->id)
+            ->latest('id')
+            ->get();
+
+        $findings = Finding::where('surgery_id', $surgery->id)
+            ->latest('updated_at')
+            ->get();
+
         return view('surgeries.show', compact(
             'surgery',
             'audits',
@@ -97,6 +131,10 @@ class SurgeryController extends Controller
             'available_stock',
             'kit_templates',
             'catalog_products',
+            'evidences',
+            'billingObservations',
+            'auditRuns',
+            'findings',
         ));
     }
 
@@ -193,6 +231,109 @@ class SurgeryController extends Controller
         $this->surgeryService->update($surgery, $data);
 
         return back()->with('success', 'Status da cirurgia atualizado.');
+    }
+
+    public function attachEvidence(Request $request, Surgery $surgery)
+    {
+        $validated = $request->validate([
+            'file'      => 'required|file|max:10240',
+            'link_type' => 'nullable|string|max:64',
+        ]);
+
+        try {
+            $evidence = $this->evidenceService->storeUploadedFile(
+                file: $request->file('file'),
+                sourceSystem: 'surgery_ui',
+            );
+            $this->evidenceService->linkToEntity(
+                evidence: $evidence,
+                entityType: 'surgery',
+                entityId: $surgery->id,
+                linkType: $validated['link_type'] ?? 'surgical_sheet',
+            );
+
+            return redirect()
+                ->route('surgeries.show', ['surgery' => $surgery, 'tab' => 'evidence'])
+                ->with('success', 'Evidência privada anexada com verificação SHA-256.');
+        } catch (DomainException $e) {
+            return redirect()
+                ->route('surgeries.show', ['surgery' => $surgery, 'tab' => 'evidence'])
+                ->with('error', $e->getMessage());
+        }
+    }
+
+    public function recordBilling(Request $request, Surgery $surgery)
+    {
+        $validated = $request->validate([
+            'document_ref'        => 'required|string|max:100',
+            'product_template_id' => 'required|integer',
+            'business_line_key'   => 'required|string|max:100',
+            'quantity'            => 'required|numeric|gt:0',
+            'unit_price'          => 'nullable|numeric|gte:0',
+            'currency'            => 'required|string|size:3',
+            'line_type'           => 'required|in:charge,credit_reversal',
+            'revision_reason'     => 'nullable|string|max:255',
+        ]);
+
+        $product = ProductTemplate::find($validated['product_template_id']);
+        if (!$product) {
+            return redirect()
+                ->route('surgeries.show', ['surgery' => $surgery, 'tab' => 'evidence'])
+                ->with('error', 'Produto não encontrado no catálogo do tenant autenticado.');
+        }
+
+        $previous = BillingObservation::where('surgery_id', $surgery->id)
+            ->where('external_document_ref', $validated['document_ref'])
+            ->where('document_state', 'confirmed')
+            ->latest('revision')
+            ->first();
+
+        try {
+            $this->billingService->recordRevision(
+                $surgery,
+                $validated['document_ref'],
+                [[
+                    'product_template_id' => $product->id,
+                    'product_ref'         => $product->codigo,
+                    'business_line_key'   => $validated['business_line_key'],
+                    'quantity'            => (string) $validated['quantity'],
+                    'uom'                 => 'EA',
+                    'unit_price'          => $validated['unit_price'] !== null && $validated['unit_price'] !== '' ? (string) $validated['unit_price'] : null,
+                    'currency'            => strtoupper($validated['currency']),
+                    'line_type'           => $validated['line_type'],
+                ]],
+                supersedes: $previous,
+                revisionReason: $validated['revision_reason'] ?? null,
+                sourceSystem: 'surgery_ui',
+            );
+
+            return redirect()
+                ->route('surgeries.show', ['surgery' => $surgery, 'tab' => 'evidence'])
+                ->with('success', 'Observação de cobrança registrada com precisão decimal.');
+        } catch (DomainException $e) {
+            return redirect()
+                ->route('surgeries.show', ['surgery' => $surgery, 'tab' => 'evidence'])
+                ->with('error', $e->getMessage());
+        }
+    }
+
+    public function runAudit(Request $request, Surgery $surgery)
+    {
+        try {
+            $run = $this->auditEngine->runForSurgery(
+                surgery: $surgery,
+                referenceTime: now()->utc(),
+                trigger: 'on_demand',
+            );
+
+            return redirect()
+                ->route('surgeries.show', ['surgery' => $surgery, 'tab' => 'audit_engine'])
+                ->with('success', "Auditoria determinística #{$run->id} concluída — resultado geral: {$run->overall_outcome}.");
+        } catch (DomainException $e) {
+            return redirect()
+                ->route('surgeries.show', ['surgery' => $surgery, 'tab' => 'audit_engine'])
+                ->with('error', $e->getMessage());
+        }
     }
 
     public function destroy(Surgery $surgery)

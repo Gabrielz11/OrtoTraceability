@@ -5,6 +5,8 @@ namespace App\Modules\AuditEngine\Application\Services;
 use App\Modules\AuditEngine\Domain\Models\AuditRun;
 use App\Modules\AuditEngine\Domain\Models\Finding;
 use App\Modules\AuditEngine\Domain\Models\FindingOccurrence;
+use App\Modules\AuditEngine\Domain\Models\FindingResolution;
+use App\Modules\AuditEngine\Domain\Models\FindingReviewDecision;
 use App\Modules\AuditEngine\Domain\Models\RuleVersion;
 use App\Modules\Authorization\Application\Services\AuthorizationService;
 use App\Modules\Billing\Domain\Models\BillingObservation;
@@ -118,28 +120,90 @@ class DeterministicAuditEngineService
 
                 $findingId = null;
                 $stableKey = sprintf('t:%d|c:%d|r:%s|s:%s', $tenantId, $surgery->id, $ev['rule_key'], $ev['subject_key']);
+                $inputFingerprint = hash('sha256', json_encode([
+                    'rule'    => $ev['rule_key'],
+                    'subject' => $ev['subject_key'],
+                    'exp'     => $ev['expected_value'] ?? null,
+                    'obs'     => $ev['observed_value'] ?? null,
+                    'delta'   => $ev['delta_value'] ?? null,
+                    'missing' => $ev['missing_inputs'] ?? [],
+                    'snap'    => $snapshotHash,
+                ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
 
                 // Cria ou atualiza Finding estável (sem duplicação em reexecuções — AT-21)
+                // e reabre automaticamente quando novos fatos invalidam resolução/exceção (AT-25 / BR-025)
                 if (in_array($ev['outcome'], ['FAIL', 'UNKNOWN'], true)) {
                     $finding = Finding::withoutGlobalScope('tenant')->where('stable_key', $stableKey)->first();
                     if (!$finding) {
                         $finding = Finding::create([
-                            'tenant_id'      => $tenantId,
-                            'surgery_id'     => $surgery->id,
-                            'rule_key'       => $ev['rule_key'],
-                            'subject_key'    => $ev['subject_key'],
-                            'stable_key'     => $stableKey,
-                            'current_status' => 'open',
-                            'last_outcome'   => $ev['outcome'],
-                            'severity'       => $ev['severity'],
-                            'last_run_id'    => $run->id,
+                            'tenant_id'              => $tenantId,
+                            'surgery_id'             => $surgery->id,
+                            'rule_key'               => $ev['rule_key'],
+                            'subject_key'            => $ev['subject_key'],
+                            'stable_key'             => $stableKey,
+                            'current_status'         => 'open',
+                            'last_outcome'           => $ev['outcome'],
+                            'severity'               => $ev['severity'],
+                            'last_run_id'            => $run->id,
+                            'last_input_fingerprint' => $inputFingerprint,
+                            'reopened_count'         => 0,
                         ]);
                     } else {
-                        $finding->update([
-                            'last_outcome' => $ev['outcome'],
-                            'severity'     => $ev['severity'],
-                            'last_run_id'  => $run->id,
-                        ]);
+                        $updates = [
+                            'last_outcome'           => $ev['outcome'],
+                            'severity'               => $ev['severity'],
+                            'last_run_id'            => $run->id,
+                            'last_input_fingerprint' => $inputFingerprint,
+                        ];
+
+                        if (in_array($finding->current_status, ['resolved', 'accepted_exception', 'dismissed'], true)) {
+                            $approvedResolution = FindingResolution::withoutGlobalScope('tenant')
+                                ->where('finding_id', $finding->id)
+                                ->where('status', 'approved')
+                                ->latest('id')
+                                ->first();
+
+                            $approvedFingerprint = $approvedResolution?->input_fingerprint ?? $finding->last_input_fingerprint;
+                            $fingerprintChanged  = $approvedFingerprint !== $inputFingerprint;
+                            $shouldReopen        = $finding->current_status === 'resolved' || $fingerprintChanged;
+
+                            if ($shouldReopen) {
+                                $previousStatus            = $finding->current_status;
+                                $updates['current_status'] = 'open';
+                                $updates['reopened_count'] = ((int) $finding->reopened_count) + 1;
+
+                                if ($approvedResolution) {
+                                    $approvedResolution->update(['status' => 'superseded_by_reopen']);
+                                }
+
+                                FindingReviewDecision::create([
+                                    'tenant_id'             => $tenantId,
+                                    'finding_id'            => $finding->id,
+                                    'finding_resolution_id' => $approvedResolution?->id,
+                                    'decision'              => 'reopened',
+                                    'notes'                 => "Reabertura automática na reauditoria #{$run->id}: status anterior '{$previousStatus}' invalidado por " . ($fingerprintChanged ? 'mudança no input_fingerprint.' : 'persistência do achado após resolução.'),
+                                    'reviewer_id'           => null,
+                                    'decided_at'            => now()->utc(),
+                                ]);
+
+                                $this->securityAudit->record(
+                                    stream: 'finding_review',
+                                    action: 'finding.reopened',
+                                    subjectType: 'finding',
+                                    subjectId: (string) $finding->id,
+                                    payload: [
+                                        'audit_run_id'         => $run->id,
+                                        'previous_status'      => $previousStatus,
+                                        'previous_fingerprint' => $approvedFingerprint,
+                                        'new_fingerprint'      => $inputFingerprint,
+                                        'reopened_count'       => $updates['reopened_count'],
+                                    ],
+                                    tenantId: $tenantId,
+                                );
+                            }
+                        }
+
+                        $finding->update($updates);
                     }
                     $findingId = $finding->id;
                 } else {
@@ -147,8 +211,9 @@ class DeterministicAuditEngineService
                     $existingFinding = Finding::withoutGlobalScope('tenant')->where('stable_key', $stableKey)->first();
                     if ($existingFinding) {
                         $existingFinding->update([
-                            'last_outcome' => $ev['outcome'],
-                            'last_run_id'  => $run->id,
+                            'last_outcome'           => $ev['outcome'],
+                            'last_run_id'            => $run->id,
+                            'last_input_fingerprint' => $inputFingerprint,
                         ]);
                         $findingId = $existingFinding->id;
                     }
@@ -172,15 +237,7 @@ class DeterministicAuditEngineService
                     'evidence_refs'     => $ev['evidence_refs'] ?? [],
                     'missing_inputs'    => $ev['missing_inputs'] ?? [],
                     'explanation'       => $ev['explanation'],
-                    'input_fingerprint' => hash('sha256', json_encode([
-                        'rule'    => $ev['rule_key'],
-                        'subject' => $ev['subject_key'],
-                        'exp'     => $ev['expected_value'] ?? null,
-                        'obs'     => $ev['observed_value'] ?? null,
-                        'delta'   => $ev['delta_value'] ?? null,
-                        'missing' => $ev['missing_inputs'] ?? [],
-                        'snap'    => $snapshotHash,
-                    ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)),
+                    'input_fingerprint' => $inputFingerprint,
                 ]);
             }
 

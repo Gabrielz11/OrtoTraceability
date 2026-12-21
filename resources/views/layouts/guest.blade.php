@@ -41,8 +41,21 @@
 </head>
 <body class="antialiased">
     <div class="min-h-screen flex flex-col sm:justify-center items-center pt-6 sm:pt-0">
-        <div class="mb-6 flex flex-col items-center">
-            <img src="{{ asset('images/brand/logo-transparent.svg') }}" alt="OrtoTraceability" class="w-72 sm:w-80 h-auto">
+        <div class="mb-5 flex flex-col items-center gap-1">
+            <div class="relative w-48 h-48 flex items-center justify-center">
+                <img id="login-logo-fallback"
+                     src="{{ asset('images/brand/icon.svg') }}"
+                     alt="OrtoTraceability"
+                     class="w-36 h-36 pointer-events-none select-none">
+                <canvas id="login-particle-logo"
+                        class="absolute inset-0 w-full h-full cursor-pointer"
+                        role="img"
+                        title="Clique para repetir a animação"
+                        aria-label="Símbolo interativo do OrtoTraceability em partículas"></canvas>
+            </div>
+            <div class="text-3xl tracking-tight text-text-primary select-none -mt-2">
+                <span class="font-normal">Orto</span><span class="font-bold">Traceability</span>
+            </div>
         </div>
 
         <div class="w-full sm:max-w-md px-10 py-12 bg-white border border-border shadow-2xl rounded-2xl">
@@ -51,5 +64,14 @@
         
         <p class="mt-8 text-xs text-text-secondary uppercase tracking-widest font-bold opacity-50">Hospital Geral • Qualidade & Rastreabilidade</p>
     </div>
+
+    <script src="{{ asset('js/particle-logo.js') }}"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            if (typeof window.initOrtoParticleLogo === 'function') {
+                window.initOrtoParticleLogo('login-particle-logo', 'login-logo-fallback', { density: 2 });
+            }
+        });
+    </script>
 </body>
 </html>

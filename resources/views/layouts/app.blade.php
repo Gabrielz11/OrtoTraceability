@@ -4,7 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>{{ config('app.name', 'Traceability OPME') }}</title>
+    <title>{{ config('app.name', 'OrtoTraceability') }}</title>
+    <link rel="icon" type="image/svg+xml" href="{{ asset('images/brand/icon.svg') }}">
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Alpine JS -->
@@ -44,10 +45,9 @@
     <div class="min-h-screen flex">
         <!-- Sidebar -->
         <aside class="w-64 bg-surface border-r border-border p-6 flex flex-col gap-8">
-            <div class="flex items-center gap-3">
-                <div class="w-8 h-8 bg-primary rounded-lg flex items-center justify-center text-white font-bold">T</div>
-                <h1 class="text-xl font-bold text-text-primary">Traceability</h1>
-            </div>
+            <a href="{{ route('dashboard') }}" class="flex items-center -mx-2" aria-label="OrtoTraceability">
+                <img src="{{ asset('images/brand/logo-transparent.svg') }}" alt="OrtoTraceability" class="w-full max-w-[216px] h-auto">
+            </a>
 
             <nav class="flex flex-col gap-2">
                 <a href="{{ route('dashboard') }}" class="flex items-center gap-3 p-3 rounded-xl {{ request()->routeIs('dashboard') ? 'bg-primary text-white shadow-sm' : 'text-text-secondary hover:bg-white transition' }}">

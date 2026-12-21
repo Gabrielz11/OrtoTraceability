@@ -13,7 +13,7 @@
 [![MySQL 8.0](https://img.shields.io/badge/MySQL-8.0-4479A1?logo=mysql&logoColor=white)](https://www.mysql.com)
 [![Redis 7](https://img.shields.io/badge/Redis-7-DC382D?logo=redis&logoColor=white)](https://redis.io)
 [![Docker Compose](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)](https://www.docker.com)
-[![Status: In Development](https://img.shields.io/badge/Status-In%20Development%20(P0--09)-blue)]()
+[![Status: P0 MVP Complete (Gate G3)](https://img.shields.io/badge/Status-P0%20MVP%20Complete%20(Gate%20G3)-brightgreen)]()
 
 ---
 
@@ -293,7 +293,7 @@ To prevent accidental wipes of the development database (`ortotraceability`), [`
 ```bash
 php artisan test
 ```
-*Latest verified result*: **79 passed (273 assertions), 0 failed, 1 skipped** (`AT-05` requires MySQL).
+*Latest verified result*: **87 passed (427 assertions), 0 failed, 1 skipped** (`AT-05` requires MySQL).
 
 ### Full Suite Including Real Concurrency (`AT-05`) on Dedicated MySQL 8.0
 Start the isolated `mysql_test` container (`tmpfs`, no access to development data) and run PHPUnit with `phpunit.mysql.xml`:
@@ -302,7 +302,7 @@ Start the isolated `mysql_test` container (`tmpfs`, no access to development dat
 docker compose up -d --wait mysql_test
 php vendor/phpunit/phpunit/phpunit -c phpunit.mysql.xml
 ```
-*Latest verified result*: **80 tests, 283 assertions, 0 failures, 0 skipped**.
+*Latest verified result*: **88 tests, 437 assertions, 0 failures, 0 skipped**.
 
 ---
 
@@ -321,11 +321,11 @@ Detailed execution tracking is maintained in [`docs/ortotraceability/execution/S
 - [x] `P0-07` — Private evidence storage (SHA-256) and hash-chained security audit trail
 - [x] `P0-08` — Observed/simulated billing revisions with `BCMath` decimals and explicit currencies
 - [x] `P0-09` — Deterministic audit engine (`AUD-001`–`AUD-010`) and integrated validation
-- [ ] `P0-10` — Findings center, human review with author ≠ reviewer segregation, and reopening
-- [ ] `P0-11` — Traceability Explorer UI (direct and reverse lot/serial lookup)
-- [ ] `P0-12` — Staged CSV import pipeline with preview and idempotent commit
-- [ ] `P0-13` — Persisted metrics dashboard and CSV-injection-safe report export
-- [ ] `P0-14` — Official acceptance demo seeder, full E2E suite, and execution runbook
+- [x] `P0-10` — Findings center, human review with author ≠ reviewer segregation, and reopening
+- [x] `P0-11` — Traceability Explorer UI (direct and reverse lot/serial lookup)
+- [x] `P0-12` — Staged CSV import pipeline with preview and idempotent commit
+- [x] `P0-13` — Consolidated audit metrics dashboard (`FAIL` vs `UNKNOWN`), CSV-injection-safe report export, dark mode, and `PT/EN` i18n
+- [x] `P0-14` — Official acceptance demo seeder (`OT-DEMO-001`), full E2E suite (`AT-30`), and Gate G3 completion (**Gate G3**)
 
 ### Future Phases (`P1` / `P2`)
 - **P1**: Recall/quarantine impact reporting, consignment & reusable instrument tracking, pilot integration adapters, explicit multi-organization sharing, external hash-chain checkpoint anchoring, and operational security gates.

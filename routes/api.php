@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\FindingController;
+use App\Http\Controllers\TraceabilityExplorerController;
 use App\Http\Resources\DivergenceResource;
 use App\Http\Resources\MaterialLifecycleEventResource;
 use App\Http\Resources\MaterialResource;
@@ -76,6 +77,9 @@ Route::middleware('auth:sanctum')->group(function () {
 
         return DivergenceResource::collection($query->orderByDesc('occurred_at')->paginate(25));
     });
+
+    // ── Traceability Explorer (P0-11 — Tenant-scoped reverse lookup) ──
+    Route::get('/traceability/explore', [TraceabilityExplorerController::class, 'index']);
 
     // ── Findings Center (P0-10 — Admin + Auditor) ───────────────
     Route::middleware('role:admin,auditor')->group(function () {

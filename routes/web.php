@@ -13,6 +13,7 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\StockController;
 use App\Http\Controllers\SurgeryController;
 use App\Http\Controllers\SurgeryKitController;
+use App\Http\Controllers\TraceabilityExplorerController;
 use Illuminate\Support\Facades\Route;
 
 // ── Dashboard (todos os autenticados) ──────────────────────────
@@ -26,6 +27,9 @@ Route::middleware('auth')->group(function () {
     // ── Evidence (privado, autorizado por tenant + SHA-256) ─────
     Route::post('/evidence', [EvidenceController::class, 'store'])->name('evidence.store');
     Route::get('/evidence/{evidence}/download', [EvidenceController::class, 'download'])->name('evidence.download');
+
+    // ── Traceability Explorer (busca direta e reversa por lote/série — P0-11) ──
+    Route::get('/traceability/explorer', [TraceabilityExplorerController::class, 'index'])->name('traceability.explorer');
 });
 
 // ── Admin + Instrumentador ──────────────────────────────────────

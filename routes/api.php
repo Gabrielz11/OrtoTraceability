@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\FindingController;
 use App\Http\Resources\DivergenceResource;
 use App\Http\Resources\MaterialLifecycleEventResource;
 use App\Http\Resources\MaterialResource;
@@ -74,6 +75,15 @@ Route::middleware('auth:sanctum')->group(function () {
         $query->where('status', $request->status ?? 'open');
 
         return DivergenceResource::collection($query->orderByDesc('occurred_at')->paginate(25));
+    });
+
+    // ── Findings Center (P0-10 — Admin + Auditor) ───────────────
+    Route::middleware('role:admin,auditor')->group(function () {
+        Route::get('/findings', [FindingController::class, 'index']);
+        Route::get('/findings/{finding}', [FindingController::class, 'show']);
+        Route::post('/findings/{finding}/investigate', [FindingController::class, 'investigate']);
+        Route::post('/findings/{finding}/resolutions', [FindingController::class, 'proposeResolution']);
+        Route::post('/findings/resolutions/{resolution}/review', [FindingController::class, 'reviewResolution']);
     });
 
     // ── Dashboard Stats ─────────────────────────────────────────

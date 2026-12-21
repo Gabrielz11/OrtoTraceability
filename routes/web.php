@@ -6,6 +6,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DisplayController;
 use App\Http\Controllers\DivergenceController;
 use App\Http\Controllers\EvidenceController;
+use App\Http\Controllers\FindingController;
 use App\Http\Controllers\KitTemplateController;
 use App\Http\Controllers\MaterialController;
 use App\Http\Controllers\ProfileController;
@@ -83,6 +84,13 @@ Route::middleware(['auth', 'role:admin,auditor'])->group(function () {
     Route::get('audit', [AuditController::class, 'index'])->name('audit.index');
     Route::get('divergences', [DivergenceController::class, 'index'])->name('divergences.index');
     Route::patch('divergences/{divergence}/acknowledge', [DivergenceController::class, 'acknowledge'])->name('divergences.acknowledge');
+
+    // ── Centro de Achados e Revisão Humana (P0-10) ──────────────
+    Route::get('findings', [FindingController::class, 'index'])->name('findings.index');
+    Route::get('findings/{finding}', [FindingController::class, 'show'])->name('findings.show');
+    Route::post('findings/{finding}/investigate', [FindingController::class, 'investigate'])->name('findings.investigate');
+    Route::post('findings/{finding}/resolutions', [FindingController::class, 'proposeResolution'])->name('findings.resolutions.store');
+    Route::post('findings/resolutions/{resolution}/review', [FindingController::class, 'reviewResolution'])->name('findings.resolutions.review');
 });
 
 // ── Display (TV/Kiosk) — público com URL assinada ───────────────

@@ -11,11 +11,22 @@ use App\Http\Controllers\ImportController;
 use App\Http\Controllers\KitTemplateController;
 use App\Http\Controllers\MaterialController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\ReportExportController;
 use App\Http\Controllers\StockController;
 use App\Http\Controllers\SurgeryController;
 use App\Http\Controllers\SurgeryKitController;
 use App\Http\Controllers\TraceabilityExplorerController;
 use Illuminate\Support\Facades\Route;
+
+// ── Preferência de Idioma (PT/EN — público e autenticado) ──────
+Route::post('/preferences/locale', function (\Illuminate\Http\Request $request) {
+    $locale = (string) $request->input('locale', 'pt_BR');
+    if (!in_array($locale, \App\Http\Middleware\SetLocale::SUPPORTED_LOCALES, true)) {
+        $locale = 'pt_BR';
+    }
+    $request->session()->put('locale', $locale);
+    return back();
+})->name('preferences.locale');
 
 // ── Dashboard (todos os autenticados) ──────────────────────────
 Route::middleware('auth')->group(function () {
@@ -102,6 +113,10 @@ Route::middleware(['auth', 'role:admin,auditor'])->group(function () {
     Route::post('imports/stage', [ImportController::class, 'stage'])->name('imports.stage');
     Route::get('imports/{batch}', [ImportController::class, 'show'])->name('imports.show');
     Route::post('imports/{batch}/commit', [ImportController::class, 'commit'])->name('imports.commit');
+
+    // ── Exportação CSV Segura (P0-13) ───────────────────────────
+    Route::get('reports/export/findings.csv', [ReportExportController::class, 'exportFindings'])->name('reports.export.findings');
+    Route::get('reports/export/balances.csv', [ReportExportController::class, 'exportBalances'])->name('reports.export.balances');
 });
 
 // ── Display (TV/Kiosk) — público com URL assinada ───────────────

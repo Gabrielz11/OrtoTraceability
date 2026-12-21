@@ -274,6 +274,11 @@
       }
     }
 
+    setTheme(dark) {
+      this.dark = Boolean(dark);
+      this.draw();
+    }
+
     setPaused(value) {
       this.paused = value;
       if (value) {

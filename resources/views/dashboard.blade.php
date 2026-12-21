@@ -4,15 +4,75 @@
 <div class="flex flex-col gap-8">
     <div class="flex items-center justify-between">
         <div>
-            <h1 class="text-3xl font-bold text-text-primary">Dashboard</h1>
-            <p class="text-text-secondary mt-1">Bem-vindo ao sistema de rastreabilidade OPME.</p>
+            <h1 class="text-3xl font-bold text-text-primary">{{ __('Dashboard') }}</h1>
+            <p class="text-text-secondary mt-1">{{ __('Welcome to the OPME traceability system.') }}</p>
         </div>
-        <div class="flex gap-4">
+        <div class="flex gap-3">
+            @if(in_array(auth()->user()->role ?? '', ['admin', 'auditor']))
+                <a href="{{ route('reports.export.findings') }}" class="px-4 py-2.5 bg-white border border-border text-text-primary rounded-2xl text-xs font-bold shadow-sm hover:border-primary transition">
+                    {{ __('Export Findings CSV') }}
+                </a>
+                <a href="{{ route('reports.export.balances') }}" class="px-4 py-2.5 bg-white border border-border text-text-primary rounded-2xl text-xs font-bold shadow-sm hover:border-primary transition">
+                    {{ __('Export Balances CSV') }}
+                </a>
+            @endif
             <a href="{{ route('materials.create') }}" class="px-5 py-2.5 bg-primary text-white rounded-2xl font-bold shadow-sm hover:shadow-md transition">
-                Novo Material
+                {{ __('New Material') }}
             </a>
         </div>
     </div>
+
+    <!-- Deterministic Audit Summary (P0-13 — FAIL vs UNKNOWN + Calculated At) -->
+    @if(isset($auditMetrics))
+    <div class="bg-white p-6 rounded-2xl border border-border shadow-sm space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+                <h2 class="text-base font-bold text-text-primary">{{ __('Deterministic Audit Summary') }}</h2>
+                <p class="text-xs text-text-secondary mt-0.5">
+                    {{ __('Calculated at') }}: <span class="font-mono">{{ $auditMetrics['calculated_at'] }}</span>
+                </p>
+            </div>
+            <div class="flex items-center gap-2 text-xs">
+                @foreach(['30d' => __('Last 30 days'), '90d' => __('Last 90 days'), 'all' => __('All time')] as $pKey => $pLabel)
+                    <a href="{{ route('dashboard', ['period' => $pKey]) }}"
+                       class="px-3 py-1.5 rounded-xl border {{ ($auditMetrics['period'] ?? '30d') === $pKey ? 'bg-primary text-white border-primary font-semibold' : 'bg-surface border-border text-text-secondary hover:text-text-primary' }}">
+                        {{ $pLabel }}
+                    </a>
+                @endforeach
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="p-4 rounded-xl bg-surface border border-border border-l-4 border-l-danger">
+                <span class="text-[11px] font-bold uppercase text-text-secondary">{{ __('Open Findings (FAIL)') }}</span>
+                <div class="text-2xl font-bold text-danger mt-1">{{ $auditMetrics['open_fail'] }}</div>
+            </div>
+            <div class="p-4 rounded-xl bg-surface border border-border border-l-4 border-l-warning">
+                <span class="text-[11px] font-bold uppercase text-text-secondary">{{ __('Incomplete Data (UNKNOWN)') }}</span>
+                <div class="text-2xl font-bold text-warning mt-1">{{ $auditMetrics['open_unknown'] }}</div>
+            </div>
+            <div class="p-4 rounded-xl bg-surface border border-border border-l-4 border-l-primary">
+                <span class="text-[11px] font-bold uppercase text-text-secondary">{{ __('Awaiting Human Review') }}</span>
+                <div class="text-2xl font-bold text-primary mt-1">{{ $auditMetrics['awaiting_review'] }}</div>
+            </div>
+            <div class="p-4 rounded-xl bg-surface border border-border">
+                <span class="text-[11px] font-bold uppercase text-text-secondary">{{ __('Reopened on Re-audit') }}</span>
+                <div class="text-2xl font-bold text-text-primary mt-1">{{ $auditMetrics['reopened_count'] }}</div>
+            </div>
+        </div>
+
+        @if(!empty($auditMetrics['potential_amount_by_currency']))
+        <div class="pt-2 border-t border-border flex flex-wrap items-center gap-3 text-xs">
+            <span class="font-semibold text-text-secondary">{{ __('Potential Impact by Currency') }}:</span>
+            @foreach($auditMetrics['potential_amount_by_currency'] as $cur => $amount)
+                <span class="px-3 py-1 rounded-full bg-red-50 text-danger font-mono font-bold border border-red-200">
+                    {{ $cur }} {{ number_format((float) $amount, 2, ',', '.') }}
+                </span>
+            @endforeach
+        </div>
+        @endif
+    </div>
+    @endif
 
     <!-- KPI Cards -->
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-6">

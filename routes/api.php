@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\FindingController;
+use App\Http\Controllers\ImportController;
 use App\Http\Controllers\TraceabilityExplorerController;
 use App\Http\Resources\DivergenceResource;
 use App\Http\Resources\MaterialLifecycleEventResource;
@@ -81,13 +82,18 @@ Route::middleware('auth:sanctum')->group(function () {
     // ── Traceability Explorer (P0-11 — Tenant-scoped reverse lookup) ──
     Route::get('/traceability/explore', [TraceabilityExplorerController::class, 'index']);
 
-    // ── Findings Center (P0-10 — Admin + Auditor) ───────────────
+    // ── Findings Center (P0-10) & CSV Staging Import (P0-12) ────
     Route::middleware('role:admin,auditor')->group(function () {
         Route::get('/findings', [FindingController::class, 'index']);
         Route::get('/findings/{finding}', [FindingController::class, 'show']);
         Route::post('/findings/{finding}/investigate', [FindingController::class, 'investigate']);
         Route::post('/findings/{finding}/resolutions', [FindingController::class, 'proposeResolution']);
         Route::post('/findings/resolutions/{resolution}/review', [FindingController::class, 'reviewResolution']);
+
+        Route::get('/imports', [ImportController::class, 'index']);
+        Route::post('/imports/stage', [ImportController::class, 'stage']);
+        Route::get('/imports/{batch}', [ImportController::class, 'show']);
+        Route::post('/imports/{batch}/commit', [ImportController::class, 'commit']);
     });
 
     // ── Dashboard Stats ─────────────────────────────────────────

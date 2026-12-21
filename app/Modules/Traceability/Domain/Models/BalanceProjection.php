@@ -51,6 +51,11 @@ class BalanceProjection extends Model
         return $this->belongsTo(DeviceLot::class, 'device_lot_id');
     }
 
+    public function serializedUnit(): BelongsTo
+    {
+        return $this->belongsTo(SerializedUnit::class, 'serialized_unit_id');
+    }
+
     public function location(): BelongsTo
     {
         return $this->belongsTo(Location::class);

@@ -5,6 +5,7 @@ use App\Http\Controllers\AuthorizationController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DisplayController;
 use App\Http\Controllers\DivergenceController;
+use App\Http\Controllers\EvidenceController;
 use App\Http\Controllers\KitTemplateController;
 use App\Http\Controllers\MaterialController;
 use App\Http\Controllers\ProfileController;
@@ -20,6 +21,10 @@ Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
+
+    // ── Evidence (privado, autorizado por tenant + SHA-256) ─────
+    Route::post('/evidence', [EvidenceController::class, 'store'])->name('evidence.store');
+    Route::get('/evidence/{evidence}/download', [EvidenceController::class, 'download'])->name('evidence.download');
 });
 
 // ── Admin + Instrumentador ──────────────────────────────────────
@@ -30,6 +35,7 @@ Route::middleware(['auth', 'role:admin,instrumentator'])->group(function () {
     Route::resource('surgeries', SurgeryController::class);
     Route::post('surgeries/{surgery}/status', [SurgeryController::class, 'changeStatus'])->name('surgeries.change_status');
     Route::post('surgeries/{surgery}/link', [SurgeryController::class, 'linkMaterial'])->name('surgeries.link');
+    Route::post('surgeries/{surgery}/link-stock', [SurgeryController::class, 'linkStockItem'])->name('surgeries.link_stock');
     Route::delete('surgeries/{surgery}/unlink/{material}', [SurgeryController::class, 'unlinkMaterial'])->name('surgeries.unlink');
     Route::post('surgeries/{surgery}/use/{material}', [SurgeryController::class, 'markAsUsed'])->name('surgeries.use');
     Route::get('surgeries/{surgery}/display-url', [DisplayController::class, 'generateUrl'])->name('surgeries.display_url');
@@ -84,6 +90,7 @@ Route::get('/display/surgery/{surgery}', [DisplayController::class, 'show'])
     ->name('display.surgery')
     ->middleware('signed');
 
-Route::get('/api/surgeries/{surgery}/materials-status', [DisplayController::class, 'materialsStatus']);
+Route::get('/api/surgeries/{surgery}/materials-status', [DisplayController::class, 'materialsStatus'])
+    ->middleware('auth');
 
 require __DIR__ . '/auth.php';

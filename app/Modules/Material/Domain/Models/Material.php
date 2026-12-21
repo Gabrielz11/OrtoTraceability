@@ -3,13 +3,14 @@
 namespace App\Modules\Material\Domain\Models;
 
 use App\Modules\Surgery\Domain\Models\Surgery;
+use App\Traits\BelongsToTenant;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Material extends Model
 {
-    use HasFactory, SoftDeletes;
+    use BelongsToTenant, HasFactory, SoftDeletes;
 
     protected $table = 'material_items';
 

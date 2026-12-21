@@ -5,11 +5,13 @@ namespace App\Modules\Validation\Domain\Models;
 use App\Modules\Material\Domain\Models\Material;
 use App\Modules\Surgery\Domain\Models\Surgery;
 use App\Models\User;
+use App\Traits\BelongsToTenant;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Divergence extends Model
 {
+    use BelongsToTenant;
     protected $fillable = [
         'material_id',
         'surgery_id',

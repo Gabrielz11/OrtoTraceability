@@ -15,7 +15,8 @@ class DashboardController extends Controller
 {
     public function index()
     {
-        $kpis = Cache::remember('dashboard.kpis', 300, function () {
+        $tenantId = auth()->user()?->tenant_id ?? 0;
+        $kpis = Cache::remember("dashboard.kpis.tenant.{$tenantId}", 300, function () {
             return [
                 'total_in_stock'       => Material::where('status', 'em_estoque')->count(),
                 'total_reserved'       => Material::where('status', 'reservado')->count(),

@@ -10,8 +10,8 @@ class AuthorizationItem extends Model
     protected $table = 'authorization_items';
 
     protected $fillable = [
-        'authorization_id', 'codigo_produto', 'descricao_produto',
-        'quantidade_autorizada', 'valor_unitario', 'coberto',
+        'authorization_id', 'product_template_id', 'codigo_produto', 'descricao_produto',
+        'quantidade_autorizada', 'uom', 'valor_unitario', 'coberto',
     ];
 
     protected $casts = [

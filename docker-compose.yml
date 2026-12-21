@@ -145,6 +145,27 @@ services:
             timeout: 5s
             interval: 5s
 
+    mysql_test:
+        image: 'mysql:8.0'
+        container_name: ortotraceability-mysql-test
+        command: ['--log-bin-trust-function-creators=1']
+        ports:
+            - '127.0.0.1:3307:3306'
+        environment:
+            MYSQL_ROOT_PASSWORD: 'test_root_password'
+            MYSQL_DATABASE: 'ortotraceability_test'
+            MYSQL_USER: 'test_runner'
+            MYSQL_PASSWORD: 'test_password'
+        tmpfs:
+            - /var/lib/mysql
+        networks:
+            - app-network
+        healthcheck:
+            test: ["CMD", "mysqladmin", "ping", "-utest_runner", "-ptest_password"]
+            retries: 15
+            timeout: 5s
+            interval: 3s
+
     redis:
         image: redis:7-alpine
         container_name: ortotraceability-redis

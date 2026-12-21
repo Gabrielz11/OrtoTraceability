@@ -45,8 +45,16 @@
 
             <div>
                 <p class="text-[10px] font-bold text-text-secondary uppercase tracking-widest mb-1">{{ $surgery->data_hora->diffForHumans() }}</p>
+                @if($surgery->procedimento)
+                    <p class="text-xs font-bold text-primary mb-0.5 line-clamp-1">{{ $surgery->procedimento }}</p>
+                @endif
                 <h3 class="text-xl font-bold text-text-primary line-clamp-1">{{ $surgery->paciente }}</h3>
-                <p class="text-xs text-text-secondary mt-1">{{ $surgery->hospital }} • Dr(a). {{ $surgery->medico }}</p>
+                <p class="text-xs text-text-secondary mt-1">
+                    {{ $surgery->hospital }} • Dr(a). {{ $surgery->medico }}
+                    @if($surgery->plano_saude)
+                        • <span class="font-semibold text-text-primary">{{ $surgery->plano_saude }}</span>
+                    @endif
+                </p>
                 
                 @if($surgery->materials->count() > 0)
                 <div class="mt-3 flex flex-wrap gap-1">

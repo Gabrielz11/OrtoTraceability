@@ -2,6 +2,7 @@
 
 namespace App\Modules\Material\Application\Listeners;
 
+use App\Modules\Material\Domain\Models\Material;
 use App\Modules\Material\Domain\Models\MaterialLifecycleEvent;
 use Illuminate\Contracts\Queue\ShouldQueue;
 
@@ -24,7 +25,13 @@ class RecordLifecycleEventListener implements ShouldQueue
             return;
         }
 
+        $materialTenantId = Material::withoutGlobalScope('tenant')
+            ->withTrashed()
+            ->where('id', $event->materialId)
+            ->value('tenant_id');
+
         MaterialLifecycleEvent::create([
+            'tenant_id'   => $materialTenantId,
             'event_type'  => $event->eventType,
             'material_id' => $event->materialId,
             'surgery_id'  => property_exists($event, 'surgeryId') ? $event->surgeryId : null,

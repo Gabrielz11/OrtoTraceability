@@ -13,6 +13,21 @@
         @csrf
         @method('PUT')
         <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div class="md:col-span-2 flex flex-col gap-2">
+                <label class="text-sm font-bold text-text-secondary">Procedimento Cirúrgico</label>
+                <input type="text" name="procedimento" list="procedures-list" value="{{ old('procedimento', $surgery->procedimento) }}" required placeholder="Ex: Prótese Total de Quadril, Haste de Tíbia..." class="w-full bg-surface border border-border rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-primary outline-none">
+                <datalist id="procedures-list">
+                    @foreach($kitProcedures ?? [] as $proc)
+                        <option value="{{ $proc }}">
+                    @endforeach
+                    <option value="Cirurgia de Prótese de Quadril">
+                    <option value="Artroplastia Total de Joelho">
+                    <option value="Haste Intramedular de Tíbia">
+                    <option value="Osteossíntese de Fratura (Trauma)">
+                    <option value="Artroscopia / Reconstrução Ligamentar">
+                </datalist>
+                @error('procedimento') <p class="text-xs text-danger font-bold mt-1">{{ $message }}</p> @enderror
+            </div>
             <div class="flex flex-col gap-2">
                 <label class="text-sm font-bold text-text-secondary">Paciente (Nome Completo)</label>
                 <input type="text" name="paciente" value="{{ old('paciente', $surgery->paciente) }}" required placeholder="Ex: João Silva..." class="w-full bg-surface border border-border rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-primary outline-none">
@@ -29,6 +44,20 @@
                 @error('hospital') <p class="text-xs text-danger font-bold mt-1">{{ $message }}</p> @enderror
             </div>
             <div class="flex flex-col gap-2">
+                <label class="text-sm font-bold text-text-secondary">Plano de Saúde / Convênio</label>
+                <input type="text" name="plano_saude" list="insurances-list" value="{{ old('plano_saude', $surgery->plano_saude) }}" required placeholder="Ex: Unimed, Bradesco Saúde, SulAmérica, SUS..." class="w-full bg-surface border border-border rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-primary outline-none">
+                <datalist id="insurances-list">
+                    <option value="Unimed">
+                    <option value="Bradesco Saúde">
+                    <option value="SulAmérica">
+                    <option value="Amil">
+                    <option value="Porto Seguro Saúde">
+                    <option value="SUS">
+                    <option value="Particular">
+                </datalist>
+                @error('plano_saude') <p class="text-xs text-danger font-bold mt-1">{{ $message }}</p> @enderror
+            </div>
+            <div class="md:col-span-2 flex flex-col gap-2">
                 <label class="text-sm font-bold text-text-secondary">Médico Responsável</label>
                 <input type="text" name="medico" value="{{ old('medico', $surgery->medico) }}" required placeholder="Ex: Dr. Fulano de Tal" class="w-full bg-surface border border-border rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-primary outline-none">
                 @error('medico') <p class="text-xs text-danger font-bold mt-1">{{ $message }}</p> @enderror

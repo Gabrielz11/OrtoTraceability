@@ -3,7 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Modules\Audit\Models\AuditEvent;
+use App\Modules\Kit\Domain\Models\KitTemplate;
 use App\Modules\Material\Domain\Models\Material;
+use App\Modules\Stock\Domain\Models\ProductTemplate;
+use App\Modules\Stock\Domain\Models\StockItem;
 use App\Modules\Surgery\Application\Services\SurgeryMaterialService;
 use App\Modules\Surgery\Application\Services\SurgeryService;
 use App\Modules\Surgery\Domain\Models\Surgery;
@@ -31,18 +34,26 @@ class SurgeryController extends Controller
 
     public function create()
     {
-        return view('surgeries.create');
+        $kitProcedures = KitTemplate::where('ativo', true)
+            ->distinct()
+            ->pluck('procedimento')
+            ->filter()
+            ->values();
+
+        return view('surgeries.create', compact('kitProcedures'));
     }
 
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'data_hora' => 'required|date',
-            'hospital' => 'required|string',
-            'medico' => 'required|string',
-            'paciente' => 'required|string',
-            'status' => 'required|in:agendada,realizada,cancelada',
-            'observacoes' => 'nullable|string',
+            'data_hora'    => 'required|date',
+            'procedimento' => 'nullable|string|max:255',
+            'hospital'     => 'required|string|max:255',
+            'plano_saude'  => 'nullable|string|max:255',
+            'medico'       => 'required|string|max:255',
+            'paciente'     => 'required|string|max:255',
+            'status'       => 'required|in:agendada,realizada,cancelada',
+            'observacoes'  => 'nullable|string',
         ]);
 
         $surgery = $this->surgeryService->store($validated);
@@ -60,25 +71,57 @@ class SurgeryController extends Controller
 
         $available_materials = Material::where('status', 'em_estoque')->get();
 
-        $surgery->load(['kits.kitTemplate', 'authorization']);
+        $available_stock = StockItem::with('productTemplate')
+            ->where('status', 'em_estoque')
+            ->where('quantidade', '>', 0)
+            ->orderBy('id')
+            ->get()
+            ->filter(fn ($s) => !$s->isExpired())
+            ->values();
 
-        return view('surgeries.show', compact('surgery', 'audits', 'available_materials'));
+        $kit_templates = KitTemplate::where('ativo', true)
+            ->withCount('items')
+            ->orderBy('nome')
+            ->get();
+
+        $catalog_products = ProductTemplate::where('ativo', true)
+            ->orderBy('nome')
+            ->get(['id', 'codigo', 'nome', 'fabricante']);
+
+        $surgery->load(['materials', 'kits.kitTemplate', 'authorization.items']);
+
+        return view('surgeries.show', compact(
+            'surgery',
+            'audits',
+            'available_materials',
+            'available_stock',
+            'kit_templates',
+            'catalog_products',
+        ));
     }
 
     public function edit(Surgery $surgery)
     {
-        return view('surgeries.edit', compact('surgery'));
+        $kitProcedures = KitTemplate::where('ativo', true)
+            ->distinct()
+            ->pluck('procedimento')
+            ->filter()
+            ->values();
+
+        return view('surgeries.edit', compact('surgery', 'kitProcedures'));
     }
 
     public function update(Request $request, Surgery $surgery)
     {
         $validated = $request->validate([
-            'data_hora' => 'required|date',
-            'hospital' => 'required|string',
-            'medico' => 'required|string',
-            'paciente' => 'required|string',
-            'status' => 'required|in:agendada,realizada,cancelada',
-            'observacoes' => 'nullable|string',
+            'data_hora'    => 'required|date',
+            'procedimento' => 'nullable|string|max:255',
+            'hospital'     => 'required|string|max:255',
+            'plano_saude'  => 'nullable|string|max:255',
+            'medico'       => 'required|string|max:255',
+            'paciente'     => 'required|string|max:255',
+            'status'       => 'required|in:agendada,realizada,cancelada',
+            'observacoes'  => 'nullable|string',
         ]);
 
         $this->surgeryService->update($surgery, $validated);
@@ -100,21 +143,38 @@ class SurgeryController extends Controller
         }
     }
 
-    public function unlinkMaterial(Surgery $surgery, Material $material)
+    public function linkStockItem(Request $request, Surgery $surgery)
     {
+        $request->validate(['stock_item_id' => 'required|exists:stock_items,id']);
+        $stockItem = StockItem::with('productTemplate')->findOrFail($request->stock_item_id);
+
         try {
-            $this->materialService->unlinkMaterial($surgery, $material);
-            return back()->with('success', 'Material desvinculado.');
+            $this->materialService->linkFromStock($surgery, $stockItem);
+            return back()->with('success', 'Material separado do estoque e vinculado à cirurgia.');
         } catch (DomainException $e) {
             return back()->with('error', $e->getMessage());
         }
     }
 
-    public function markAsUsed(Surgery $surgery, Material $material)
+    public function unlinkMaterial(Surgery $surgery, Material $material)
     {
         try {
-            $this->materialService->markAsUsed($surgery, $material);
-            return back()->with('success', 'Material marcado como usado.');
+            $this->materialService->unlinkMaterial($surgery, $material);
+            return back()->with('success', 'Material desvinculado e devolvido ao estoque.');
+        } catch (DomainException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+    }
+
+    public function markAsUsed(Request $request, Surgery $surgery, Material $material)
+    {
+        $request->validate([
+            'justificativa_uso' => 'nullable|string|max:1000',
+        ]);
+
+        try {
+            $this->materialService->markAsUsed($surgery, $material, $request->input('justificativa_uso'));
+            return back()->with('success', 'Material marcado como implantado/usado.');
         } catch (DomainException $e) {
             return back()->with('error', $e->getMessage());
         }
@@ -127,7 +187,7 @@ class SurgeryController extends Controller
         ]);
 
         // Pass existing surgery data + new status to the service so events are dispatched correctly
-        $data = $surgery->only(['data_hora', 'hospital', 'medico', 'paciente', 'observacoes']);
+        $data = $surgery->only(['data_hora', 'procedimento', 'hospital', 'plano_saude', 'medico', 'paciente', 'observacoes']);
         $data['status'] = $request->status;
 
         $this->surgeryService->update($surgery, $data);

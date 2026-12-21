@@ -3,10 +3,12 @@
 namespace App\Modules\Audit\Models;
 
 use App\Models\User;
+use App\Traits\BelongsToTenant;
 use Illuminate\Database\Eloquent\Model;
 
 class AuditEvent extends Model
 {
+    use BelongsToTenant;
     /**
      * Reuses the existing audit_logs table.
      * No new migration needed — schema is compatible.
@@ -16,6 +18,7 @@ class AuditEvent extends Model
     public $timestamps = false;
 
     protected $fillable = [
+        'tenant_id',
         'actor_user_id',
         'action',
         'entity_type',

@@ -17,7 +17,7 @@
         <div class="grid grid-cols-2 gap-4">
             <div class="col-span-2 flex flex-col gap-1">
                 <label class="text-sm font-bold text-text-secondary">Plano de Saúde</label>
-                <input type="text" name="plano_saude" value="{{ old('plano_saude') }}" required placeholder="Ex: Unimed, Bradesco, SulAmérica..."
+                <input type="text" name="plano_saude" value="{{ old('plano_saude', $surgery->plano_saude) }}" required placeholder="Ex: Unimed, Bradesco, SulAmérica..."
                     class="w-full bg-surface border border-border rounded-xl px-4 py-2.5 text-sm focus:ring-2 focus:ring-primary/30 outline-none">
                 @error('plano_saude') <p class="text-xs text-danger">{{ $message }}</p> @enderror
             </div>

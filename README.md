@@ -1,284 +1,352 @@
 # OrtoTraceability
 
 [![Laravel 12](https://img.shields.io/badge/Laravel-12.x-FF2D20?logo=laravel&logoColor=white)](https://laravel.com)
-[![PHP 8.2+](https://img.shields.io/badge/PHP-8.2+-777BB4?logo=php&logoColor=white)](https://php.net)
+[![PHP 8.4+](https://img.shields.io/badge/PHP-8.4+-777BB4?logo=php&logoColor=white)](https://www.php.net)
 [![MySQL 8.0](https://img.shields.io/badge/MySQL-8.0-4479A1?logo=mysql&logoColor=white)](https://www.mysql.com)
-[![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)](https://www.docker.com)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Status: Active MVP](https://img.shields.io/badge/Status-Active%20MVP-brightgreen)]()
-
-**OrtoTraceability** is an open-source, backend-first traceability and operational control system for implantable medical devices (OPME — Orthotics, Prosthetics, and Special Materials) within surgical supply chain environments. Built on Laravel 12 with an event-driven audit architecture, it provides end-to-end visibility into the lifecycle of surgical implants — from distributor receipt through intraoperative use, post-procedural reconciliation, and insurance claim validation.
-
-This independent project builds upon professional experience in healthcare operational process design, inventory information management, surgical scheduling workflows, and material traceability controls.
-
-> [!IMPORTANT]
-> **Professional Disclaimer:** This is an original, independent technical work and does **not** replicate, expose, or reproduce any proprietary code, intellectual property, trade secrets, confidential data, or business information from any current or former employer. The system is built from scratch as a public demonstration of architectural methodology and technical expertise in healthcare systems engineering. All data used in seeds and examples is synthetic.
+[![Redis 7](https://img.shields.io/badge/Redis-7-DC382D?logo=redis&logoColor=white)](https://redis.io)
+[![Docker Compose](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)](https://www.docker.com)
+[![Status: In Development](https://img.shields.io/badge/Status-In%20Development%20(P0--09)-blue)]()
 
 ---
 
-## The Problem This System Addresses
+## 1. Overview
 
-The management of implantable medical devices within hospital surgical environments is one of the most operationally complex and compliance-sensitive challenges in healthcare logistics. In both the Brazilian (ANVISA) and U.S. (FDA UDI) regulatory frameworks, implantable devices must be traceable from manufacturer to patient — yet the operational gap between regulatory mandate and actual hospital-level implementation remains significant across most healthcare institutions.
+**OrtoTraceability** is an independent software engineering project in active development focused on **medical device traceability, chain-of-custody reconstruction, data integrity, and operational audit** across surgical material workflows.
 
-The consequences of inadequate traceability are concrete and costly:
+Rather than functioning as a generic ERP or inventory CRUD application, OrtoTraceability is designed as a specialized traceability and reconciliation layer that connects device identifiers (product reference, lot, serial number, and UDI fields), surgical cases, versioned authorizations, physical custody movements, private documentary evidence, and observed billing lines. Its core goal is to make every operational step verifiable, auditable, and reconstructible from warehouse receipt to intraoperative use, return inspection, and post-procedural reconciliation.
 
-- **Patient Safety Incidents** — missing or contaminated implants discovered intraoperatively cause surgical delays, kit reopening, extended anesthesia time, and in severe cases, procedure cancellation
-- **Insurance Claim Denials** — materials used that were not pre-authorized, quantities exceeding approved levels, or substitutions lacking documentation result in rejected claims and direct financial loss
-- **Compliance Exposure** — inability to demonstrate the chain of custody for an implanted device creates regulatory and legal liability
-- **Inventory Inefficiency** — without real-time visibility into consignment stock at hospital institutions, replenishment is reactive, stockouts are common, and expired materials consume capital unnecessarily
-- **Audit Failure** — manual and fragmented processes make forensic reconstruction of surgical material usage extremely difficult
-
-OrtoTraceability is designed to close these gaps through a structured, auditable, event-driven operational platform.
+> [!NOTE]
+> This repository is an independent development project using **synthetic data only**. It is not in production, does not serve live patients or healthcare institutions, and does not claim regulatory certification or legal compliance.
 
 ---
 
-## Core Architecture
+## 2. Problem Statement
 
-The system is architected around four foundational design principles derived from the operational realities of high-volume surgical environments:
+In surgical supply chains — particularly for high-value implantable medical devices (such as orthopedic prostheses, trauma plates, screws, and surgical kits) — operational records are frequently fragmented across separate teams and systems:
 
-### 1. Unit-Level Traceability
-Every material record is tracked at the individual unit level — not just by product category or lot, but by individual serial number and batch. This granularity is the minimum required for meaningful implant traceability under FDA UDI and equivalent frameworks.
+- **Pre-procedural authorizations** define which devices and quantities are covered for a surgical case, often arriving as separate documents or revisions.
+- **Logistics and warehousing** ship complete surgical kits containing both essential implants and backup/contingency sizes to prevent intraoperative shortages.
+- **Intraoperative capture** records which specific lots or serial numbers were actually implanted, opened unused, discarded, or returned.
+- **Post-procedural billing observations** are submitted after the procedure and may diverge from what was authorized or physically consumed.
 
-### 2. Event-Driven State Management
-Material state transitions (received → consigned → reserved → used/discarded → billed) are modeled as domain events, each producing an immutable audit record. This design prevents silent state corruption and provides a forensically reliable history of every material's lifecycle.
+When these facts live in disconnected spreadsheets or mutable tables:
+1. **Custody gaps appear**: teams cannot prove whether unconsumed items were returned, inspected, quarantined, or lost in transit.
+2. **Silent overwrites erase history**: direct balance edits or mutable authorization/billing records destroy forensic context.
+3. **Reconciliation becomes manual and error-prone**: comparing authorized (`A`), delivered (`D`), consumed (`U`), returned (`R`), discarded (`X`), and billed (`B`) quantities requires manual cross-checking, and missing data is often mistakenly treated as zero.
 
-### 3. Authorization-Centric Workflow
-The system treats the medical authorization (issued by the insurer for each procedure) as the central control document. Materials are validated against the authorization at reservation and post-procedural reconciliation stages, flagging discrepancies before they reach the billing submission pipeline.
-
-### 4. Operational Separation of Critical and Reserve Materials
-Surgical kit composition distinguishes between primary critical implants (required for the procedure), backup redundancy materials (covering contamination or sizing contingencies), and supplementary materials (procedure-dependent). This separation — enforced at the kit management layer — operationalizes the preventive model for surgical material management.
+OrtoTraceability addresses this operational gap by modeling custody as an append-only event ledger, versioning every authorization and billing observation, securing supporting documents with server-side SHA-256 verification, and running deterministic reconciliation rules over point-in-time snapshots.
 
 ---
 
-## System Architecture Diagram
+## 3. Project Objectives
+
+- **End-to-end device traceability**: track devices by catalog reference, lot code, serial number (when applicable), and UDI attributes (`UDI-DI` / `UDI-PI`) across organizations, locations, and surgical cases.
+- **Verifiable chain of custody**: record every physical state transition (receipt, dispatch, partial/full hospital delivery, consumption, disposal, return, inspection, quarantine, and compensating reversal) without direct balance editing.
+- **Deterministic operational audit**: reconcile authorization, custody, consumption, return inspection, evidence, and observed billing using versioned, reproducible rules (`AUD-001` through `AUD-010`) without relying on black-box heuristics or AI.
+- **Data integrity and explicit uncertainty**: preserve historical revisions, enforce database-level append-only rules, and report incomplete data explicitly as `UNKNOWN` rather than coercing missing values to `0` or false `PASS`.
+- **Strict multi-tenant isolation**: derive tenant boundaries exclusively from authenticated identity across web routes, APIs, caches, queued listeners, and Artisan commands.
+
+---
+
+## 4. Core Capabilities
+
+The table below distinguishes between **implemented and test-verified** capabilities, **partially implemented** capabilities, and **planned** capabilities:
+
+| Capability | Status | Verified Implementation Evidence |
+|---|---|---|
+| **Multi-tenant isolation & RBAC** (`P0-01`) | Implemented & Verified | `tenants`, `BelongsToTenant` global scope, `RequireRole` (`admin`, `instrumentator`, `auditor`), Laravel Sanctum API auth, tenant-scoped dashboard cache, queue listeners, and Artisan commands (`TenantIsolationTest`, `RbacAndApiSecurityTest`). |
+| **Catalog, organizations, locations, lots & serials** (`P0-02`) | Implemented & Verified | `ProductTemplate` (UDI-DI), `StockItem` (UDI-PI), `Organization`, `Location` (`warehouse`, `transit`, `hospital_case`, `return_inspection`, `quarantine`), `DeviceLot` (unique per tenant+product+lot), `SerializedUnit` (unique per tenant+product+namespace+serial) (`TraceabilityLedgerTest`). |
+| **Append-only custody ledger, projections & idempotency** (`P0-03`) | Implemented & Verified | `CustodyLedgerService`, `custody_events`, `movement_lines`, `balance_projections` with deterministic `SELECT ... FOR UPDATE` lock ordering, `idempotency_records` with SHA-256 request hashing, SQL append-only/non-negative triggers, and real multi-process MySQL 8.0 concurrency verification (`MySqlConcurrencyTest`, `PersistenceAndConcurrencyTest`). |
+| **Versioned authorizations & `UNKNOWN` handling** (`P0-04`) | Implemented & Verified | `AuthorizationService` with `revision`, `supersedes_id`, `document_state`, `completeness_status`, immutable confirmed revisions, point-in-time snapshot lookup, and explicit `UNKNOWN` / `NOT_APPLICABLE` outcomes (`AuthorizationRevisionTest`). |
+| **Dispatch, partial receipt, consumption & return/reversal workflows** (`P0-05`, `P0-06`) | Implemented & Verified | `CaseCustodyWorkflowService`: `dispatchToCase`, `receiveAtHospital` (partial/full), `recordConsumption` (bounded by custody, single-use serial enforcement, separated dispositions), `recordReturn`, `inspectReturn` (approved → `available`, damaged → `quarantine`), `cancelSurgeryPreservingCustody`, and `reverseEvent` (`CaseCustodyAndReversalTest`). |
+| **Private evidence management & hash-chained security audit** (`P0-07`) | Implemented & Verified | `EvidenceService` (private local storage, server-side SHA-256 on store & retrieve, extension/MIME allowlist, path-traversal and executable payload blocking), `SecurityAuditService` (deterministic SHA-256 hash chain per tenant/stream with head-row locking and PHI redaction), `EvidenceController` (`EvidenceAndSecurityAuditTest`). |
+| **Observed/simulated billing revisions** (`P0-08`) | Implemented & Verified | `BillingObservationService`, `billing_observations`, `billing_observation_lines` with strict `BCMath` decimal arithmetic (zero floats), explicit ISO-4217 currency, `credit_reversal` lines, `supersedes_id`, and persisted `null` vs. `0.0000` distinction (`BillingObservationTest`). |
+| **Deterministic audit engine (`AUD-001`–`AUD-010`)** (`P0-09`) | Implemented & Verified | `DeterministicAuditEngineService`, `rule_versions`, `audit_runs`, `findings`, `finding_occurrences` over immutable snapshots with explicit `reference_time`, deterministic re-execution without duplicate findings, and full `PASS` / `FAIL` / `UNKNOWN` / `NOT_APPLICABLE` classification (`DeterministicAuditEngineIntegratedTest`). |
+| **Surgical workflow UI, Kits & Real-time OR Display** | Implemented (Web UI) | Blade + Tailwind + Alpine.js interface for surgeries (`procedimento`, `plano_saude`, live stock search, medical disclaimer modal for out-of-authorization use), surgical kit templates, stock management, and signed-URL Laravel Reverb kiosk display (`/display/surgery/{id}`). |
+| **Findings review center & human exception workflow** (`P0-10`) | Planned | Author ≠ reviewer segregation of duties, exception approval without altering calculated deltas, and automatic reopening on fingerprint changes. |
+| **Traceability Explorer UI (reverse lot/serial lookup)** (`P0-11`) | Planned | Dedicated search UI for lot/serial timeline, bucket balances, linked cases, and evidence within tenant scope. |
+| **Staged CSV import pipeline** (`P0-12`) | Planned | Private CSV staging, schema validation, preview/rejections, and idempotent transactional commit. |
+| **Persisted metrics dashboard & safe CSV export** (`P0-13`) | Partially Implemented | Dashboard KPIs exist (tenant-scoped); `UNKNOWN` separation, calculation metadata, and formula-injection-safe CSV export are planned. |
+| **Official E2E demo seeder & full acceptance runbook** (`P0-14`) | Planned | Repeatable synthetic demo seeder matching the full acceptance scenario and end-to-end verification across restarts. |
+
+---
+
+## 5. Medical Device Traceability Lifecycle
+
+OrtoTraceability models device identity at three complementary levels:
+
+1. **Product Catalog (`ProductTemplate`)**: canonical product code, manufacturer, category, unit of measure (`uom`), tracking requirements (`requer_lote`, `requer_numero_serie`), and `UDI-DI` / issuing agency metadata.
+2. **Production Lot (`DeviceLot`)**: uniquely scoped to `(tenant_id, product_template_id, lot_code)` — allowing two distinct products to share the same manufacturer lot code without collision, while explicitly preserving nullable `expiry_date` and lot status (`active`, `blocked`, `quarantined`, `expired`).
+3. **Serialized Unit (`SerializedUnit`)**: uniquely scoped to `(tenant_id, product_template_id, namespace, serial_number)` with canonical quantity `1`, preventing double consumption across surgical cases.
 
 ```mermaid
-graph TD
-    A([Hospital Staff / Distributor]) -->|Web Interface| B[Laravel 12 Application Layer]
+stateDiagram-v2
+    [*] --> available : Receipt (Warehouse)
+    available --> in_transit : Dispatch to Surgical Case
+    in_transit --> case_custody : Partial / Full Hospital Receipt
+    case_custody --> consumed : Confirmed Intraoperative Use
+    case_custody --> discarded : Opened Unused / Discarded
+    case_custody --> return_inspection : Unconsumed Return
+    return_inspection --> available : Inspection Approved
+    return_inspection --> quarantine : Inspection Failed (Damaged)
+    consumed --> [*]
+    discarded --> [*]
+```
 
-    subgraph Core Modules
-        B --> C[Material Registry & Traceability]
-        B --> D[Surgical Kit Management]
-        B --> E[Authorization Cross-Validation]
-        B --> F[Consignment Management]
-        B --> G[Event Log & Audit Trail]
-    end
+- **State separation**: for lot-tracked devices, quantities can simultaneously exist across multiple buckets (for example, `10` in `warehouse/available`, `4` in `transit/in_transit`, and `6` in `hospital_case/case_custody`). A single status is never forced onto an entire lot.
+- **Expiry and quarantine enforcement**: normal operational dispatches reject lots that are expired, blocked, or quarantined (`BR-005`).
 
-    subgraph Data Layer
-        C & D & E & F & G -->|Persist| H[(MySQL 8.0)]
-        G -->|Immutable Events| I[(Audit Log Table)]
-    end
+---
 
-    subgraph Infrastructure
-        H --> J[(Docker Volume)]
-        B --> K[Queue Worker]
-        K -->|Async Jobs| L[Notifications & Alerts]
-    end
+## 6. Chain of Custody
 
-    subgraph Compliance Output
-        E -->|Validated Data| M[Billing Export]
-        G -->|Audit Report| N[Compliance Documentation]
-    end
+All custody changes flow through [`CustodyLedgerService`](app/Modules/Traceability/Application/Services/CustodyLedgerService.php) and [`CaseCustodyWorkflowService`](app/Modules/Traceability/Application/Services/CaseCustodyWorkflowService.php):
+
+1. **Append-only movement ledger**: every physical movement inserts an immutable `CustodyEvent` and its associated `MovementLine` records (`receipt`, `transfer`, `dispatch`, `receive`, `consume`, `discard`, `return`, `inspect_approve`, `inspect_quarantine`, `reversal`).
+2. **Derived balance projections**: `balance_projections` stores current quantities per deterministic `bucket_key` (`t:{tenant}|p:{product}|l:{lot}|s:{serial}|loc:{location}|st:{custody_state}`). Balances are never edited directly via CRUD.
+3. **Concurrency and deadlock prevention**: transfers acquire `SELECT ... FOR UPDATE` row locks in deterministic lexicographical order of `bucket_key` inside a database transaction, preventing deadlocks and negative balances under concurrent requests (verified in MySQL 8.0 via `AT-05`).
+4. **Idempotency with conflict detection**: critical commands accept an `Idempotency-Key` stored in `idempotency_records` with a SHA-256 `request_hash`. Replaying the same key and payload returns the original event without duplicating movements; reusing the same key with a different payload raises `IdempotencyConflictException`.
+5. **Mathematical reconstruction**: `CustodyLedgerService::reconstructBalances($tenantId)` replays the entire append-only ledger from scratch and verifies zero drift against `balance_projections`.
+6. **Compensating reversals**: correcting a confirmed event creates a new `reversal` event linked via `reversal_of_event_id`. Reversals are rejected if the original event was already reversed or if subsequent events have already consumed/moved the target bucket balance.
+7. **Post-dispatch cancellation**: cancelling a surgical case after dispatch never erases custody; it preserves balances and explicitly reports pending quantities still in `in_transit` or `case_custody`.
+
+---
+
+## 7. Auditability and Data Integrity
+
+### Deterministic Audit Engine (`AUD-001`–`AUD-010`)
+[`DeterministicAuditEngineService`](app/Modules/AuditEngine/Application/Services/DeterministicAuditEngineService.php) evaluates surgical cases against a frozen, hashed point-in-time snapshot (`input_snapshot` + `input_snapshot_hash`) using an explicit `reference_time` parameter (never depending on wall-clock time during rule calculation):
+
+| Rule | Scope | Outcomes |
+|---|---|---|
+| `AUD-001` | Required lot/serial identification per product | `PASS`, `FAIL`, `UNKNOWN`, `NOT_APPLICABLE` |
+| `AUD-002` | Confirmed consumption (`U`) vs. effective authorization (`A`) — `delta_auth = max(U - A, 0)` | `PASS`, `FAIL`, `UNKNOWN`, `NOT_APPLICABLE` |
+| `AUD-003` | Observed billing (`B`) vs. confirmed consumption (`U`) — `delta_bill = max(B - U, 0)` with explicit decimal potential amount & currency | `PASS`, `FAIL`, `UNKNOWN`, `NOT_APPLICABLE` |
+| `AUD-004` | Custody reconciliation — `delta_custody = D - U - R - X - H` | `PASS`, `FAIL`, `UNKNOWN`, `NOT_APPLICABLE` |
+| `AUD-005` | Duplicate serialized unit in confirmed consumption/disposal | `PASS`, `FAIL` |
+| `AUD-006` | Device expiration at occurrence date (`occurred_at > expiry_date`) | `PASS`, `FAIL`, `UNKNOWN` |
+| `AUD-007` | Required documentary evidence linked to the case | `PASS`, `FAIL`, `UNKNOWN`, `NOT_APPLICABLE` |
+| `AUD-008` | Source version conflicts & unmapped product references | `PASS`, `FAIL`, `UNKNOWN` |
+| `AUD-009` | Return inspection completeness & direct-to-available violation | `PASS`, `FAIL`, `UNKNOWN`, `NOT_APPLICABLE` |
+| `AUD-010` | Duplicate billing detection via `business_line_key` | `PASS`, `FAIL`, `UNKNOWN` |
+
+- **Non-destructive & reproducible**: audit runs never modify operational tables and never label discrepancies as fraud. Re-running with identical inputs produces identical fingerprints without creating duplicate `Finding` records.
+- **Strict decimal money math**: billing totals and divergence amounts use `BCMath` string arithmetic (`scale = 4`) with explicit ISO-4217 currency codes; currencies are never mixed.
+
+### Persistence-Layer Integrity & Evidence Protection
+- **SQL triggers (MySQL 8.0 and SQLite)**: database triggers enforce `BEFORE UPDATE` and `BEFORE DELETE` rejections on `custody_events`, `movement_lines`, `audit_logs`, and `security_audit_events`, plus `quantity >= 0` guards on `balance_projections`, protecting integrity even if Eloquent models are bypassed.
+- **Private evidence storage**: uploaded documents are stored privately outside `public/` under generated UUID keys, validated against an extension/MIME allowlist and executable-content checks, hashed with server-side SHA-256 on write, and re-verified on every download.
+- **Hash-chained security audit**: `security_audit_events` maintains a per-tenant, per-stream sequential SHA-256 hash chain (`previous_hash` → `event_hash`) with `lockForUpdate()` on the stream head and a `verifyStream()` verifier that detects mid-chain tampering, deletions, or sequence gaps.
+
+> [!IMPORTANT]
+> **Integrity Boundaries (Not Absolute Immutability / Not Blockchain):** Application guards, SQL triggers, and local hash chains detect accidental or application-level tampering and mid-stream edits, but they **cannot** prevent final truncation or full-table rewrites by an attacker holding database `root`/`SUPER` privileges who drops triggers and rewrites the entire table. External checkpoint anchoring is scoped as a future phase (`P1-05`).
+
+---
+
+## 8. Security and Multi-Tenant Architecture
+
+- **Tenant isolation (`BR-001`)**: `BelongsToTenant` applies a global Eloquent scope to all tenant-owned models and always derives `tenant_id` from the authenticated user on creation, rejecting client-side tenant spoofing. Cross-tenant ID lookups return `404` without leaking record existence.
+- **Cross-cutting isolation**:
+  - **Web & API**: session auth (Laravel Breeze) + token auth (Laravel Sanctum `^4.5` on `/api/*`).
+  - **Cache**: dashboard KPI cache keys are partitioned by tenant (`dashboard.kpis.tenant.{id}`).
+  - **Async queues & CLI**: `RecordLifecycleEventListener` resolves `tenant_id` from the persisted entity, and `materials:check-expirations` iterates active tenants explicitly.
+- **RBAC**: `RequireRole` enforces profile boundaries (`admin`, `instrumentator`, `auditor`) so operational staff cannot access audit/divergence panels and read-only auditors cannot mutate surgical/stock records.
+- **Privacy & PHI minimization**: `SecurityAuditService` automatically redacts sensitive patient/clinical keys (`[REDACTED]`) before writing security logs; demo scenarios use pseudonymized references (`P-DEMO-001`).
+
+---
+
+## 9. System Architecture
+
+OrtoTraceability is structured as a **modular monolith** in Laravel 12, organized by bounded contexts under `app/Modules/`:
+
+```mermaid
+flowchart LR
+    UI["Web UI (Blade + Tailwind + Alpine.js)"] --> Auth["Auth / Sanctum / RBAC / Tenant Scope"]
+    API["REST API (/api/*)"] --> Auth
+    Auth --> CaseMod["Surgery & Authorization (Versioned)"]
+    Auth --> TraceMod["Traceability (Ledger + Projections + Idempotency)"]
+    Auth --> EvidMod["Evidence & Security Audit (SHA-256 + Hash Chain)"]
+    Auth --> BillMod["Billing Observations (BCMath + Currency)"]
+    CaseMod --> Engine["Deterministic Audit Engine (AUD-001..010)"]
+    TraceMod --> Engine
+    EvidMod --> Engine
+    BillMod --> Engine
+    CaseMod --> DB[("MySQL 8.0 / SQLite (Tests)")]
+    TraceMod --> DB
+    EvidMod --> DB
+    BillMod --> DB
+    Engine --> DB
+    EvidMod --> PrivDisk["Private Local Storage"]
+    DB --> Redis["Redis 7 (Queues + Cache + Sessions)"]
+    Redis --> Reverb["Laravel Reverb (OR Real-Time Display)"]
 ```
 
 ---
 
-## Feature Modules
+## 10. Technology Stack
 
-### Material Registry & Traceability
-- Registration of implantable devices by product type, manufacturer, lot number, serial number, and expiration date
-- Consignment tracking: which materials are on consignment at which hospital institution, and since when
-- Real-time status visibility: received, consigned, reserved for procedure, used, discarded, returned, billed
-- Automated blocking of expired materials from reservation workflows
-- Expiration alerting with configurable advance-warning windows
-
-### Surgical Kit Management
-- Procedure-specific kit templates defining required primary, backup, and supplementary materials
-- Pre-procedural verification checklist generation — documented confirmation before kit dispatch
-- Material categorization by criticality within each kit type
-- Kit dispatch logging with timestamp and responsible staff identification
-- Post-procedural material reconciliation: used vs. opened vs. returned
-
-### Authorization Cross-Validation Engine
-- Capture of insurance pre-authorization data: authorized materials, approved quantities, procedure codes
-- Automated cross-reference of post-procedural usage records against authorization
-- Discrepancy flagging before billing submission: unauthorized materials, quantity overages, undocumented substitutions
-- Resolution workflow: supplementary authorization, clinical justification documentation, or billing adjustment
-- Audit trail of all discrepancy resolution actions
-
-### Consignment Management
-- Full lifecycle management of consignment relationships between distributor and hospital institutions
-- Replenishment threshold alerts by procedure type and institution
-- Consignment reconciliation reporting by billing cycle
-- Multi-institution support: manage parallel consignment relationships across hospital clients
-
-### Event Log & Immutable Audit Trail
-- All CRUD and state-transition operations automatically logged via custom audit trait
-- Logs capture: actor (user ID and role), action type, entity affected, previous state, new state, timestamp, IP address
-- Audit records are append-only — no update or delete operations permitted
-- Exportable audit reports for regulatory compliance and forensic investigation
-
-### Access Control & Information Security
-- Role-based access control: administrator, distributor staff, hospital staff, read-only auditor
-- All sensitive data access gated by role permissions
-- Session management with configurable timeout policies
-- Full compliance with LGPD (Brazilian data protection law) principles — adaptable to HIPAA considerations
-
----
-
-## Tech Stack
-
-| Layer | Technology |
+| Layer | Technology (Verified in Repository) |
 |---|---|
-| Backend Framework | Laravel 12 (PHP 8.2+) |
-| Database | MySQL 8.0 |
-| Frontend | Blade Templates, Tailwind CSS, Alpine.js |
-| Infrastructure | Docker & Docker Compose |
-| Queue Processing | Laravel Queues (database driver, Redis-ready) |
-| Audit Architecture | Custom Eloquent audit trait with event observers |
-| API Layer | RESTful API endpoints (JSON, for future mobile/ERP integration) |
-| Authentication | Laravel Sanctum |
-| Documentation | OpenAPI / Swagger (planned) |
+| **Backend** | PHP `8.4+` (Docker) / `8.5` (host), Laravel Framework `^12.0` |
+| **Relational Database** | MySQL `8.0` (development & dedicated `mysql_test` instance in `tmpfs`); SQLite `:memory:` for fast unit/feature runs |
+| **Cache, Sessions & Queues** | Redis `7-alpine`, Predis `^3.4`, Laravel Horizon `^5.46` |
+| **Authentication & API** | Laravel Breeze `^2.3`, Laravel Sanctum `^4.5` |
+| **Real-Time Broadcasting** | Laravel Reverb `^1.10`, Laravel Echo, Pusher.js |
+| **Frontend** | Blade Templates, Tailwind CSS, Alpine.js, Vite `7.3.2` |
+| **Testing & Code Style** | PHPUnit `11.5.55`, Laravel Pint `^1.24` |
+| **Containerization** | Docker & Docker Compose (`app`, `queue`, `reverb`, `mysql`, `mysql_test`, `redis`) |
 
 ---
 
-## Installation and Setup
+## 11. Domain Model
 
-### Quick Start with Docker (Recommended)
-You can run the entire stack (Database, Redis, Web App, Queue Workers, and WebSockets) with a single command:
+```mermaid
+erDiagram
+    TENANT ||--o{ ORGANIZATION : owns
+    TENANT ||--o{ PRODUCT_TEMPLATE : owns
+    TENANT ||--o{ SURGERY : owns
+    ORGANIZATION ||--o{ LOCATION : operates
+    PRODUCT_TEMPLATE ||--o{ DEVICE_LOT : "identified by"
+    DEVICE_LOT ||--o{ SERIALIZED_UNIT : contains
+    SURGERY ||--o{ AUTHORIZATION : "versioned revisions"
+    AUTHORIZATION ||--o{ AUTHORIZATION_ITEM : lists
+    SURGERY ||--o{ CUSTODY_EVENT : "tracks movements"
+    CUSTODY_EVENT ||--o{ MOVEMENT_LINE : contains
+    LOCATION ||--o{ BALANCE_PROJECTION : holds
+    DEVICE_LOT ||--o{ BALANCE_PROJECTION : projected
+    SURGERY ||--o{ BILLING_OBSERVATION : "observed billing"
+    BILLING_OBSERVATION ||--o{ BILLING_OBSERVATION_LINE : contains
+    EVIDENCE_OBJECT ||--o{ EVIDENCE_LINK : "supports entities"
+    SURGERY ||--o{ AUDIT_RUN : "evaluated by"
+    AUDIT_RUN ||--o{ FINDING_OCCURRENCE : produces
+    FINDING ||--o{ FINDING_OCCURRENCE : groups
+```
+
+- **Catalog & Stock (`ProductTemplate`, `StockItem`, `KitTemplate`, `SurgeryKit`)**: defines available catalog items, physical shelf stock, and surgical kit checklists by criticality (`essencial`, `sobressalente`, `condicional`).
+- **Custody Ledger (`Organization`, `Location`, `DeviceLot`, `SerializedUnit`, `CustodyEvent`, `MovementLine`, `BalanceProjection`, `IdempotencyRecord`)**: tracks exact movement history and derived bucket balances.
+- **Case Governance (`Surgery`, `Authorization`, `BillingObservation`, `EvidenceObject`, `AuditRun`, `Finding`, `FindingOccurrence`)**: ties documents, evidence, and deterministic audit results to each surgical procedure.
+
+---
+
+## 12. Demonstration Scenario
+
+The integrated validation suite ([`DeterministicAuditEngineIntegratedTest.php`](tests/Feature/DeterministicAuditEngineIntegratedTest.php)) executes the complete synthetic scenario (`OT-DEMO-001`, pseudonymized patient `P-DEMO-001`, currency `BRL`, expiry `2030-01-01`):
+
+| Step | `PLATE` (Lot `P001`, BRL 1,200.00) | `SCREW` (Lot `S001`, BRL 350.00) | Operational Result |
+|---|---:|---:|---|
+| 1. Warehouse Receipt | 1 | 20 | `warehouse/available`: `1` PLATE, `20` SCREW |
+| 2. Authorization v1 (Confirmed) | 1 | 6 | Effective snapshot authorization |
+| 3. Dispatch & Hospital Receipt | 1 | 10 | `hospital_case/case_custody`: `1` PLATE, `10` SCREW |
+| 4. Confirmed Consumption | 1 | 7 | `consumed`: `1` PLATE, `7` SCREW |
+| 5. Return & Approved Inspection | 0 | 3 | `warehouse/available` returns to `13` SCREW (`0` PLATE) |
+| 6. Observed Billing v1 | 1 | 10 | Observed billing exceeds consumption by `+3` SCREW |
+| 7. Evidence Linked | — | — | Private consumption sheet hashed with SHA-256 |
+| 8. **Audit Run 1** | `PASS` | `FAIL` | `AUD-002 FAIL` (`+1` SCREW over auth), `AUD-003 FAIL` (`+3` SCREW, potential `BRL 1,050.00`), `AUD-004 PASS` (`10 - 7 - 3 = 0`), `AUD-007 PASS`, `AUD-009 PASS` |
+| 9. **Correction v2 & Re-Audit (Run 2)** | 1 | 7 (Auth v2 & Billing v2) | `overall_outcome = PASS`; Run 1 `FAIL` history preserved intact |
+
+Additional verified scenarios in the same suite cover **missing/incomplete data (`UNKNOWN`)**, **explicitly non-applicable policies (`NOT_APPLICABLE`)**, **unmapped SKUs (`AUD-008 UNKNOWN`)**, and **duplicate billing keys (`AUD-010 FAIL`)**.
+
+---
+
+## 13. Getting Started
+
+### Option 1: Docker Compose (Recommended)
+Start the full stack (`app`, `queue`, `reverb`, `mysql`, `redis`) with automatic migrations and synthetic demo seeding:
 
 ```bash
 docker compose up -d --build
 ```
-> [!NOTE]
-> The container automatically runs migrations, database seeds, and sets up the environment. Once running, access:
-> - **Web App**: [http://localhost:8000](http://localhost:8000)
-> - **Credentials**: `admin@demo.com` / `password`
-> - **WebSockets**: `ws://localhost:8080`
 
----
+Access the web application at `http://localhost:8000` (WebSockets at `ws://localhost:8080`).
 
-### Manual Setup (Without Full Docker)
-- [Docker](https://www.docker.com/) & Docker Compose
-- [Composer](https://getcomposer.org/)
-- [Node.js](https://nodejs.org/) (for frontend asset compilation)
+**Synthetic local demo accounts** (created by seeders):
+- Admin: `admin@demo.com` / `password`
+- Instrumentator: `instrumentador@demo.com` / `password`
+- Auditor: `auditor@demo.com` / `password`
 
-### Setup Steps
-
+### Option 2: Local Host Development
 ```bash
-# 1. Clone the repository
-git clone https://github.com/Gabrielz11/OrtoTraceability.git
-cd OrtoTraceability
-
-# 2. Install PHP dependencies
 composer install
-
-# 3. Install frontend dependencies
 npm install && npm run build
-
-# 4. Configure environment
 cp .env.example .env
 php artisan key:generate
-
-# 5. Start containerized services (MySQL + app)
-docker-compose up -d
-
-# 6. Run migrations and seed synthetic demo data
+docker compose up -d mysql redis
 php artisan migrate --seed
-
-# 7. Start queue worker (for async jobs and alerts)
-php artisan queue:work
-
-# 8. Serve the application
-php artisan serve
+composer dev
 ```
 
-Access the system at `http://127.0.0.1:8000`
+---
 
-**Demo credentials:**
-- Email: `admin@hospital.com`
-- Password: `password`
+## 14. Testing and Validation
+
+To prevent accidental wipes of the development database (`ortotraceability`), [`tests/TestCase.php`](tests/TestCase.php) enforces a strict runtime guard allowing tests **only** on `sqlite (:memory:)` or the dedicated disposable MySQL test instance (`127.0.0.1:3307`, database `ortotraceability_test`, user `test_runner`).
+
+### Fast Suite (SQLite In-Memory)
+```bash
+php artisan test
+```
+*Latest verified result*: **79 passed (273 assertions), 0 failed, 1 skipped** (`AT-05` requires MySQL).
+
+### Full Suite Including Real Concurrency (`AT-05`) on Dedicated MySQL 8.0
+Start the isolated `mysql_test` container (`tmpfs`, no access to development data) and run PHPUnit with `phpunit.mysql.xml`:
+
+```bash
+docker compose up -d --wait mysql_test
+php vendor/phpunit/phpunit/phpunit -c phpunit.mysql.xml
+```
+*Latest verified result*: **80 tests, 283 assertions, 0 failures, 0 skipped**.
 
 ---
 
-## Screenshots
+## 15. Project Status and Roadmap
 
-| Dashboard Overview | Material Management | Audit Logs |
-|:---|:---|:---|
-| ![Dashboard](public/assets/dashboard.png) | ![Materials](public/assets/materials.png) | ![Audit](public/assets/audit.png) |
+Detailed execution tracking is maintained in [`docs/ortotraceability/execution/STATUS.md`](docs/ortotraceability/execution/STATUS.md) and [`docs/ortotraceability/execution/GAP-MATRIX.md`](docs/ortotraceability/execution/GAP-MATRIX.md).
 
-> Screenshots reflect synthetic demo data only. No real patient, clinical, or business data is present in this repository.
+### Phase P0 — Local Demonstrable MVP
+- [x] `P0-00` — Repository audit, baseline, and gap matrix (**Gate G0**)
+- [x] `P0-01` — Multi-tenant isolation, RBAC, and Laravel Sanctum API authentication
+- [x] `P0-02` — Organizations, locations, lots, and serialized units
+- [x] `P0-03` — Append-only custody ledger, balance projections, idempotency, SQL triggers, and real MySQL concurrency (`AT-05`) (**Gate G1**)
+- [x] `P0-04` — Versioned authorizations and explicit `UNKNOWN` / `NOT_APPLICABLE` semantics
+- [x] `P0-05` — Dispatch, partial/full hospital receipt, and custody-bounded consumption
+- [x] `P0-06` — Returns, inspection, quarantine, post-dispatch cancellation, and compensating reversals
+- [x] `P0-07` — Private evidence storage (SHA-256) and hash-chained security audit trail
+- [x] `P0-08` — Observed/simulated billing revisions with `BCMath` decimals and explicit currencies
+- [x] `P0-09` — Deterministic audit engine (`AUD-001`–`AUD-010`) and integrated validation
+- [ ] `P0-10` — Findings center, human review with author ≠ reviewer segregation, and reopening
+- [ ] `P0-11` — Traceability Explorer UI (direct and reverse lot/serial lookup)
+- [ ] `P0-12` — Staged CSV import pipeline with preview and idempotent commit
+- [ ] `P0-13` — Persisted metrics dashboard and CSV-injection-safe report export
+- [ ] `P0-14` — Official acceptance demo seeder, full E2E suite, and execution runbook
 
----
-
-## Roadmap
-
-This MVP demonstrates the core operational architecture. The following capabilities are planned for subsequent development phases, aligned with the system's evolution toward a full-scale U.S. healthcare market deployment:
-
-### Phase 1 — Core MVP (current)
-- [x] Unit-level material traceability
-- [x] Surgical kit management and pre-procedural verification
-- [x] Authorization cross-validation with discrepancy flagging
-- [x] Immutable audit trail with event-driven logging
-- [x] Role-based access control
-- [x] Consignment management
-- [x] Docker-based containerized deployment
-
-### Phase 2 — Integration Layer
-- [ ] RESTful API with OpenAPI/Swagger documentation
-- [ ] ERP integration connectors (webhook-based)
-- [ ] RFID/barcode scanning support for intraoperative material capture
-- [ ] Real-time event streaming (Laravel Echo + WebSockets)
-- [ ] SMS/email alerting for critical stock and expiration events
-
-### Phase 3 — Platform Maturity
-- [ ] Multi-tenant architecture for multi-hospital network support
-- [ ] Mobile client for operating room staff (React Native)
-- [ ] FDA UDI compliance module (U.S. market regulatory alignment)
-- [ ] HIPAA-aligned data handling and access audit framework
-- [ ] Cloud deployment (AWS / GCP) with infrastructure-as-code (Terraform)
-
-### Phase 4 — Intelligence Layer
-- [ ] AI-driven surgical demand forecasting (ML models for stock optimization)
-- [ ] Predictive expiration risk scoring
-- [ ] Anomaly detection in authorization cross-validation patterns
-- [ ] Natural language reporting interface (LLM-powered operational dashboards)
+### Future Phases (`P1` / `P2`)
+- **P1**: Recall/quarantine impact reporting, consignment & reusable instrument tracking, pilot integration adapters, explicit multi-organization sharing, external hash-chain checkpoint anchoring, and operational security gates.
+- **P2**: Jurisdiction-validated interoperability adapters, cloud production architecture, and human-reviewed assistive analytics.
 
 ---
 
-## Design Rationale
+## 16. References
 
-This system reflects a methodology developed through direct operational experience with the specific failure patterns that occur in surgical material management environments — not a theoretical framework applied from the outside. The architectural decisions documented here — event-driven state management, authorization-centric workflow, criticality-based kit categorization, immutable audit logging — each correspond to a specific operational problem that arises when implantable devices are managed without adequate technological infrastructure.
+The following official regulatory and standards portals are referenced strictly as technical investigation resources for medical device identification and healthcare data governance (this project does not claim certification or compliance with any of these frameworks):
 
-The system is intentionally designed as a **replicable and scalable platform**, not a bespoke solution for a single institution. The multi-tenant roadmap, RESTful API layer, and cloud deployment pathway are architectural commitments to the premise that this operational challenge — and its solution — is not unique to any single hospital or market. It is common across healthcare systems worldwide, including the United States, where FDA UDI compliance and surgical supply chain operational gaps represent a recognized, unresolved healthcare infrastructure challenge.
+- **FDA — Unique Device Identification System (UDI System)**: https://www.fda.gov/medical-devices/medical-device-regulation-and-guidance/unique-device-identification-system-udi-system
+- **AccessGUDID (FDA / NLM Public Device Database)**: https://accessgudid.nlm.nih.gov/
+- **GS1 Healthcare — Unique Device Identification (UDI)**: https://www.gs1.org/industries/healthcare/udi
+- **ANVISA (Brazilian Health Regulatory Agency)**: https://www.gov.br/anvisa/
+- **HHS — HIPAA for Professionals**: https://www.hhs.gov/hipaa/index.html
+- **Brazil LGPD (Law No. 13.709/2018)**: https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709compilado.htm
+
+### Project Architecture Documentation
+- **AWS Cloud & Solutions Architecture Portfolio (`Proposed`)**: [docs/aws/README.md](./docs/aws/README.md)
 
 ---
 
-## Related Work and Context
+## 17. Author
 
-This project is part of a broader professional trajectory in healthcare operational systems engineering, including:
-
-- **AI-ML-Learning-Lab** — Interactive educational platform for Machine Learning concepts, demonstrating competency in AI/ML systems and automated natural language interfaces
-- **networking-quiz-platform** — Scalable interactive assessment platform, demonstrating event-driven backend architecture and real-time user interaction systems
-
----
-
-## Author
-
-**Gabriel Vaz Aires** — Healthcare Infrastructure Modernization Specialist  
+**Gabriel Vaz Aires** — Software Engineer & Healthcare Systems Architecture  
 [GitHub](https://github.com/Gabrielz11) · [LinkedIn](https://linkedin.com/in/gabriel-vaz-aires)
 
 IEEE Member | IEEE Computer Society Member  
 B.Sc. Information Systems — CEULP/ULBRA  
 Postgraduate Specialization in Business Management — SENAC University Center  
 Postgraduate Specialization in Cloud Computing — SENAC University Center (in progress)
-
----
-
-## License
-
-Distributed under the **MIT License**. See `LICENSE` for details.
-
----
-
-> *"The gap between regulatory mandate and operational reality in surgical material management is not a technology problem — it is an architecture and methodology problem. The technology to solve it already exists. What is missing is the operational knowledge of where and how failures actually occur."*

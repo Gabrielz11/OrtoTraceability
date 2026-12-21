@@ -2,11 +2,13 @@
 
 namespace App\Modules\Stock\Domain\Models;
 
+use App\Traits\BelongsToTenant;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class ProductTemplate extends Model
 {
+    use BelongsToTenant;
     protected $table = 'product_templates';
 
     protected $fillable = [

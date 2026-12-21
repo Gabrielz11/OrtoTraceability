@@ -4,13 +4,16 @@ namespace App\Modules\Material\Domain\Models;
 
 use App\Models\User;
 use App\Modules\Surgery\Domain\Models\Surgery;
+use App\Traits\BelongsToTenant;
 use Illuminate\Database\Eloquent\Model;
 
 class MaterialLifecycleEvent extends Model
 {
+    use BelongsToTenant;
     protected $table = 'material_lifecycle_events';
 
     protected $fillable = [
+        'tenant_id',
         'event_type',
         'material_id',
         'surgery_id',

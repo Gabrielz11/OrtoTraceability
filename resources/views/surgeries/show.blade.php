@@ -1,13 +1,52 @@
 @extends('layouts.app')
 
 @section('content')
-<div class="flex flex-col gap-8" x-data="{ tab: 'materials' }">
-    <div class="flex items-center justify-between">
-        <div class="flex items-baseline gap-4">
-            <h1 class="text-3xl font-bold text-text-primary">Cirurgia de {{ $surgery->paciente }}</h1>
-            <span class="text-xl font-semibold text-text-secondary">{{ $surgery->data_hora->format('d/m/Y H:i') }}</span>
+@php
+    $stockPayload = $available_stock->map(fn ($s) => [
+        'id'         => $s->id,
+        'codigo'     => $s->productTemplate?->codigo ?? '',
+        'nome'       => $s->productTemplate?->nome ?? ('Item #' . $s->id),
+        'fabricante' => $s->productTemplate?->fabricante ?? '',
+        'categoria'  => $s->productTemplate?->categoriaLabel() ?? '',
+        'lote'       => $s->lote ?? 'S/L',
+        'tamanho'    => $s->tamanho ?? '',
+        'quantidade' => $s->quantidade,
+        'validade'   => $s->validade ? $s->validade->format('d/m/Y') : 'S/Val',
+        'nearExpiry' => $s->isNearExpiry(),
+    ])->values();
+
+    $procNorm = mb_strtolower($surgery->procedimento ?? '');
+@endphp
+
+<div class="flex flex-col gap-8" x-data="{
+    tab: 'materials',
+    disclaimerModal: false,
+    disclaimerAction: '',
+    disclaimerMaterialName: '',
+    disclaimerRequired: false,
+    disclaimerText: '',
+    openUseModal(actionUrl, name, required) {
+        this.disclaimerAction = actionUrl;
+        this.disclaimerMaterialName = name;
+        this.disclaimerRequired = required;
+        this.disclaimerText = '';
+        this.disclaimerModal = true;
+    }
+}">
+    <!-- Header -->
+    <div class="flex flex-wrap items-start justify-between gap-4">
+        <div>
+            @if($surgery->procedimento)
+                <span class="inline-block px-3 py-1 rounded-full text-xs font-bold bg-primary-light text-primary mb-2">
+                    {{ $surgery->procedimento }}
+                </span>
+            @endif
+            <div class="flex flex-wrap items-baseline gap-4">
+                <h1 class="text-3xl font-bold text-text-primary">Cirurgia de {{ $surgery->paciente }}</h1>
+                <span class="text-xl font-semibold text-text-secondary">{{ $surgery->data_hora->format('d/m/Y H:i') }}</span>
+            </div>
         </div>
-        <div class="flex gap-4">
+        <div class="flex flex-wrap gap-3">
             <button onclick="generateTvUrl({{ $surgery->id }})" class="px-5 py-2.5 bg-slate-900 text-white rounded-2xl font-bold shadow-sm hover:bg-slate-800 transition flex items-center gap-2">
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg>
                 Monitorar na TV
@@ -36,14 +75,19 @@
     </div>
 
     <!-- Status Banner -->
-    <div class="p-6 rounded-2xl flex items-center justify-between border-2 {{ $surgery->status == 'realizada' ? 'bg-green-50 border-green-200 text-success' : ($surgery->status == 'cancelada' ? 'bg-red-50 border-red-200 text-danger' : 'bg-blue-50 border-blue-200 text-primary') }}">
+    <div class="p-6 rounded-2xl flex flex-wrap items-center justify-between gap-4 border-2 {{ $surgery->status == 'realizada' ? 'bg-green-50 border-green-200 text-success' : ($surgery->status == 'cancelada' ? 'bg-red-50 border-red-200 text-danger' : 'bg-blue-50 border-blue-200 text-primary') }}">
         <div class="flex items-center gap-4">
             <div class="w-12 h-12 rounded-full flex items-center justify-center font-bold text-lg bg-white shadow-sm">
                 {{ strtoupper(substr($surgery->status, 0, 1)) }}
             </div>
             <div>
                 <h4 class="font-bold text-lg">Procedimento {{ ucfirst($surgery->status) }}</h4>
-                <p class="text-sm opacity-80">{{ $surgery->hospital }} • Dr(a). {{ $surgery->medico }}</p>
+                <p class="text-sm opacity-90">
+                    {{ $surgery->hospital }} • Dr(a). {{ $surgery->medico }}
+                    @if($surgery->plano_saude || $surgery->authorization?->plano_saude)
+                        • <span class="font-bold">Convênio: {{ $surgery->plano_saude ?? $surgery->authorization?->plano_saude }}</span>
+                    @endif
+                </p>
             </div>
         </div>
         <div class="flex gap-2">
@@ -69,90 +113,397 @@
     </div>
 
     <!-- Tab Bar -->
-    <div class="flex border-b border-border">
-        <button @click="tab = 'materials'" :class="tab === 'materials' ? 'border-primary text-primary' : 'border-transparent text-text-secondary'" class="px-6 py-3 font-semibold border-b-2 transition">Materiais Vinculados</button>
-        <button @click="tab = 'history'" :class="tab === 'history' ? 'border-primary text-primary' : 'border-transparent text-text-secondary'" class="px-6 py-3 font-semibold border-b-2 transition">Histórico Procedimento</button>
+    <div class="flex flex-wrap border-b border-border gap-2">
+        <button @click="tab = 'materials'" :class="tab === 'materials' ? 'border-primary text-primary' : 'border-transparent text-text-secondary hover:text-text-primary'" class="px-5 py-3 font-semibold border-b-2 transition flex items-center gap-2">
+            Materiais da Cirurgia
+            <span class="px-2 py-0.5 rounded-full text-xs bg-surface border border-border">{{ $surgery->materials->count() }}</span>
+        </button>
+        <button @click="tab = 'kits'" :class="tab === 'kits' ? 'border-primary text-primary' : 'border-transparent text-text-secondary hover:text-text-primary'" class="px-5 py-3 font-semibold border-b-2 transition flex items-center gap-2">
+            Kits Cirúrgicos
+            <span class="px-2 py-0.5 rounded-full text-xs bg-surface border border-border">{{ $surgery->kits->count() }}</span>
+        </button>
+        <button @click="tab = 'authorization'" :class="tab === 'authorization' ? 'border-primary text-primary' : 'border-transparent text-text-secondary hover:text-text-primary'" class="px-5 py-3 font-semibold border-b-2 transition flex items-center gap-2">
+            Autorização / Convênio
+            @if($surgery->authorization)
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-green-100 text-success">{{ strtoupper($surgery->authorization->status) }}</span>
+            @else
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-700">PENDENTE</span>
+            @endif
+        </button>
+        <button @click="tab = 'history'" :class="tab === 'history' ? 'border-primary text-primary' : 'border-transparent text-text-secondary hover:text-text-primary'" class="px-5 py-3 font-semibold border-b-2 transition">
+            Histórico Procedimento
+        </button>
     </div>
 
-    <!-- Materials Tab -->
-    <div x-show="tab === 'materials'" class="grid grid-cols-1 lg:grid-cols-4 gap-8">
+    <!-- TAB 1: Materials Tab (Linked to Real Stock + Disclaimer) -->
+    <div x-show="tab === 'materials'" class="grid grid-cols-1 lg:grid-cols-12 gap-8">
         <!-- Linked Materials List -->
-        <div class="lg:col-span-3 bg-white rounded-2xl border border-border overflow-hidden shadow-sm">
-            <h3 class="px-6 py-4 border-b border-border font-bold text-text-primary bg-surface">Materiais na Cirurgia</h3>
+        <div class="lg:col-span-7 bg-white rounded-2xl border border-border overflow-hidden shadow-sm self-start">
+            <div class="px-6 py-4 border-b border-border bg-surface flex items-center justify-between">
+                <h3 class="font-bold text-text-primary">Materiais Separados / Utilizados</h3>
+                <span class="text-xs text-text-secondary">{{ $surgery->materials->count() }} {{ $surgery->materials->count() === 1 ? 'item' : 'itens' }}</span>
+            </div>
             <table class="w-full text-left text-sm">
                 <thead>
-                    <tr class="text-text-secondary bg-surface-light border-b border-border">
+                    <tr class="text-text-secondary bg-surface/50 border-b border-border text-xs">
                         <th class="px-6 py-3 font-semibold">Material</th>
-                        <th class="px-6 py-3 font-semibold text-center">Ação</th>
+                        <th class="px-4 py-3 font-semibold text-center">Convênio / Status</th>
                         <th class="px-6 py-3 font-semibold text-right">Gerenciar</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-border">
                     @forelse($surgery->materials as $material)
-                    <tr class="hover:bg-surface-light transition">
+                    @php
+                        $foraDaGuia = $material->pivot->dentro_autorizacao !== null && !(bool) $material->pivot->dentro_autorizacao;
+                        $autorizado = $material->pivot->dentro_autorizacao !== null && (bool) $material->pivot->dentro_autorizacao;
+                    @endphp
+                    <tr class="hover:bg-surface/40 transition">
                         <td class="px-6 py-4">
                             <p class="font-bold text-text-primary">{{ $material->nome ?? 'Sem nome' }}</p>
-                            <p class="text-[10px] text-text-secondary"><a href="{{ route('materials.show', $material) }}" class="hover:underline">Lote: {{ $material->lote }}</a> • SN: {{ $material->numero_serie ?? 'N/A' }}</p>
+                            <p class="text-[11px] text-text-secondary">
+                                <a href="{{ route('materials.show', $material) }}" class="hover:underline text-primary">Lote: {{ $material->lote }}</a>
+                                • Fab: {{ $material->fabricante }}
+                                @if($material->numero_serie) • SN: {{ $material->numero_serie }} @endif
+                            </p>
+                            @if($material->pivot->justificativa_uso)
+                                <div class="mt-2 p-2.5 bg-amber-50 border border-amber-200 rounded-lg text-[11px] text-amber-900">
+                                    <span class="font-bold">Disclaimer Médico:</span> {{ $material->pivot->justificativa_uso }}
+                                </div>
+                            @endif
                         </td>
-                        <td class="px-6 py-4 text-center">
-                            <span class="inline-block px-3 py-1 rounded-full text-[10px] font-bold border {{ $material->pivot->acao == 'usado' ? 'bg-green-100 text-success border-success/20' : 'bg-blue-100 text-primary border-primary/20' }}">
-                                {{ $material->pivot->acao == 'usado' ? 'IMPLANTADO/USADO' : 'RESERVADO' }}
-                            </span>
+                        <td class="px-4 py-4 text-center">
+                            <div class="flex flex-col items-center gap-1.5">
+                                <span class="inline-block px-3 py-1 rounded-full text-[10px] font-bold border {{ $material->pivot->acao == 'usado' ? 'bg-green-100 text-success border-success/20' : 'bg-blue-100 text-primary border-primary/20' }}">
+                                    {{ $material->pivot->acao == 'usado' ? 'IMPLANTADO/USADO' : 'RESERVADO' }}
+                                </span>
+                                @if($autorizado)
+                                    <span class="inline-block px-2 py-0.5 rounded-full text-[9px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                        AUTORIZADO NA GUIA
+                                    </span>
+                                @elseif($foraDaGuia)
+                                    <span class="inline-block px-2 py-0.5 rounded-full text-[9px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                                        FORA DA GUIA (REQUER DISCLAIMER)
+                                    </span>
+                                @endif
+                            </div>
                         </td>
                         <td class="px-6 py-4 text-right">
                             <div class="flex gap-2 justify-end">
                                 @if($material->pivot->acao == 'reservado' && $surgery->status != 'cancelada')
-                                <form action="{{ route('surgeries.use', [$surgery, $material]) }}" method="POST">
-                                    @csrf
-                                    <button class="px-3 py-1.5 bg-success text-white rounded-lg text-[10px] font-bold hover:bg-green-700 transition">Confirmar Uso</button>
-                                </form>
-                                <form action="{{ route('surgeries.unlink', [$surgery, $material]) }}" method="POST">
-                                    @csrf @method('DELETE')
-                                    <button class="px-3 py-1.5 bg-white border border-border text-text-secondary rounded-lg text-[10px] font-bold hover:bg-red-50 hover:text-danger hover:border-danger transition">Remover</button>
-                                </form>
+                                    @if($foraDaGuia)
+                                        <button type="button"
+                                            @click="openUseModal('{{ route('surgeries.use', [$surgery, $material]) }}', @js($material->nome), true)"
+                                            class="px-3 py-1.5 bg-amber-600 text-white rounded-lg text-[11px] font-bold hover:bg-amber-700 transition">
+                                            Usar c/ Disclaimer
+                                        </button>
+                                    @else
+                                        <form action="{{ route('surgeries.use', [$surgery, $material]) }}" method="POST">
+                                            @csrf
+                                            <button class="px-3 py-1.5 bg-success text-white rounded-lg text-[11px] font-bold hover:bg-green-700 transition">Confirmar Uso</button>
+                                        </form>
+                                    @endif
+                                    <form action="{{ route('surgeries.unlink', [$surgery, $material]) }}" method="POST">
+                                        @csrf @method('DELETE')
+                                        <button class="px-3 py-1.5 bg-white border border-border text-text-secondary rounded-lg text-[11px] font-bold hover:bg-red-50 hover:text-danger hover:border-danger transition">Remover</button>
+                                    </form>
                                 @elseif($material->pivot->acao == 'usado')
-                                <span class="text-[10px] text-text-secondary italic">Imutável após uso</span>
+                                    <span class="text-[11px] text-text-secondary italic">Imutável após uso</span>
                                 @endif
                             </div>
                         </td>
                     </tr>
                     @empty
                     <tr>
-                        <td colspan="3" class="px-6 py-12 text-center text-text-secondary italic font-medium">Nenhum material vinculado a este procedimento.</td>
+                        <td colspan="3" class="px-6 py-12 text-center text-text-secondary italic font-medium">
+                            Nenhum material vinculado a este procedimento.<br>
+                            <span class="text-xs not-italic">Selecione itens do Estoque ao lado ou inicie um Kit Cirúrgico.</span>
+                        </td>
                     </tr>
                     @endforelse
                 </tbody>
             </table>
         </div>
 
-        <!-- Material Link Form -->
-        <div class="bg-surface rounded-2xl border border-border p-6 shadow-sm flex flex-col gap-6">
-            <h3 class="font-bold text-text-primary">Adicionar Material</h3>
-            <p class="text-xs text-text-secondary">Selecione materiais disponíveis em estoque para vincular à cirurgia.</p>
-            
-            <form action="{{ route('surgeries.link', $surgery) }}" method="POST" class="flex flex-col gap-4">
-                @csrf
-                <div class="flex flex-col gap-2">
-                    <label class="text-[10px] font-bold text-text-secondary uppercase">Busca rápida / Lote</label>
-                    <select name="material_id" required class="w-full bg-white border border-border rounded-xl px-4 py-2.5 text-sm focus:ring-2 focus:ring-primary outline-none">
-                        <option value="">Selecione...</option>
-                        @foreach($available_materials as $item)
-                        <option value="{{ $item->id }}" {{ $item->isExpired() ? 'disabled' : '' }}>
-                            {{ $item->nome }} - {{ $item->lote }} (Val: {{ $item->validade->format('d/m/y') }})
-                        </option>
-                        @endforeach
-                    </select>
-                </div>
-                <button type="submit" class="w-full py-3 bg-primary text-white rounded-xl text-sm font-bold shadow-sm hover:shadow-md transition">Vincular Material</button>
-            </form>
+        <!-- Add Material from Real Stock (with Live Search) -->
+        <div class="lg:col-span-5 bg-surface rounded-2xl border border-border p-6 shadow-sm flex flex-col gap-4 self-start"
+            x-data="{
+                search: '',
+                selectedId: '',
+                items: @js($stockPayload),
+                get filtered() {
+                    const q = this.search.trim().toLowerCase();
+                    if (!q) return this.items.slice(0, 30);
+                    return this.items.filter(i =>
+                        i.nome.toLowerCase().includes(q) ||
+                        i.codigo.toLowerCase().includes(q) ||
+                        i.fabricante.toLowerCase().includes(q) ||
+                        i.lote.toLowerCase().includes(q) ||
+                        i.categoria.toLowerCase().includes(q)
+                    ).slice(0, 40);
+                },
+                get selectedItem() {
+                    return this.items.find(i => String(i.id) === String(this.selectedId));
+                }
+            }">
+            <div>
+                <h3 class="font-bold text-text-primary text-base">Adicionar Material do Estoque</h3>
+                <p class="text-xs text-text-secondary mt-1">
+                    Pesquise entre os <strong>{{ $available_stock->count() }} lotes disponíveis</strong> no estoque para separar para esta cirurgia.
+                </p>
+            </div>
 
-            @if($available_materials->where('status', 'em_estoque')->count() == 0)
-                <p class="text-[10px] text-danger text-center bg-red-50 p-3 rounded-lg border border-red-100 italic">Estoque baixo ou zerado.</p>
+            @if($surgery->status === 'agendada')
+                <div class="relative">
+                    <input type="text" x-model="search" placeholder="Buscar por nome, código, fabricante ou lote..."
+                        class="w-full bg-white border border-border rounded-xl pl-10 pr-4 py-2.5 text-sm focus:ring-2 focus:ring-primary outline-none">
+                    <svg class="w-4 h-4 text-text-secondary absolute left-3.5 top-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+                </div>
+
+                <div class="max-h-72 overflow-y-auto bg-white rounded-xl border border-border divide-y divide-border">
+                    <template x-for="item in filtered" :key="item.id">
+                        <button type="button" @click="selectedId = item.id"
+                            :class="String(selectedId) === String(item.id) ? 'bg-primary-light/60 border-l-4 border-l-primary' : 'hover:bg-surface'"
+                            class="w-full text-left px-4 py-3 transition flex items-start justify-between gap-3">
+                            <div class="min-w-0">
+                                <p class="text-xs font-bold text-text-primary truncate" x-text="item.nome"></p>
+                                <p class="text-[11px] text-text-secondary truncate">
+                                    <span x-text="item.codigo"></span> • <span x-text="item.fabricante"></span> • Lote: <span x-text="item.lote"></span>
+                                </p>
+                            </div>
+                            <div class="text-right shrink-0">
+                                <span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-green-50 text-success border border-green-200" x-text="'Qtd: ' + item.quantidade"></span>
+                                <p class="text-[10px] mt-0.5" :class="item.nearExpiry ? 'text-amber-600 font-bold' : 'text-text-secondary'" x-text="'Val: ' + item.validade"></p>
+                            </div>
+                        </button>
+                    </template>
+                    <div x-show="filtered.length === 0" class="p-6 text-center text-xs text-text-secondary italic">
+                        Nenhum item encontrado no estoque para "<span x-text="search"></span>".
+                    </div>
+                </div>
+
+                <form action="{{ route('surgeries.link_stock', $surgery) }}" method="POST" class="flex flex-col gap-3">
+                    @csrf
+                    <input type="hidden" name="stock_item_id" :value="selectedId">
+
+                    <div x-show="selectedItem" class="p-3 bg-white rounded-xl border border-primary/30 text-xs">
+                        <p class="text-[10px] font-bold uppercase text-primary">Selecionado para reserva (1 unidade)</p>
+                        <p class="font-bold text-text-primary mt-0.5" x-text="selectedItem?.nome"></p>
+                        <p class="text-text-secondary" x-text="selectedItem ? (selectedItem.fabricante + ' • Lote ' + selectedItem.lote) : ''"></p>
+                    </div>
+
+                    <button type="submit" :disabled="!selectedId"
+                        :class="!selectedId ? 'opacity-50 cursor-not-allowed' : 'hover:shadow-md'"
+                        class="w-full py-3 bg-primary text-white rounded-xl text-sm font-bold shadow-sm transition">
+                        Separar do Estoque e Vincular
+                    </button>
+                </form>
+            @else
+                <div class="p-4 bg-white rounded-xl border border-border text-xs text-text-secondary text-center">
+                    Cirurgia com status <strong>{{ ucfirst($surgery->status) }}</strong>. Não é possível vincular novos materiais.
+                </div>
             @endif
         </div>
     </div>
 
-    <!-- History Tab -->
+    <!-- TAB 2: Surgical Kits Tab -->
+    <div x-show="tab === 'kits'" class="flex flex-col gap-6">
+        @if($surgery->kits && $surgery->kits->count() > 0)
+        <div class="bg-white rounded-2xl border border-border p-6 shadow-sm">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="font-bold text-text-primary">Kits Iniciados para esta Cirurgia</h3>
+                @if($surgery->status === 'agendada')
+                    <a href="{{ route('surgery-kits.create', $surgery) }}" class="px-4 py-2 bg-primary text-white rounded-xl text-xs font-bold hover:bg-primary/90 transition">
+                        + Adicionar Outro Kit
+                    </a>
+                @endif
+            </div>
+            <div class="flex flex-col gap-3">
+                @foreach($surgery->kits as $kit)
+                <div class="flex items-center justify-between p-4 bg-surface rounded-xl border border-border">
+                    <div>
+                        <p class="font-bold text-text-primary text-sm">{{ $kit->kitTemplate->nome }}</p>
+                        <p class="text-xs text-text-secondary">{{ $kit->kitTemplate->fabricante }} • {{ $kit->kitTemplate->procedimento }}</p>
+                        <a href="{{ route('surgery-kits.show', $kit) }}" class="inline-block mt-1 text-xs font-bold text-primary hover:underline">Abrir montagem / conferência →</a>
+                    </div>
+                    <span
+                        x-data="{ status: '{{ $kit->status }}' }"
+                        x-init="
+                            if (typeof Echo !== 'undefined') {
+                                Echo.private('operations')
+                                    .listen('.kit.despachado', (e) => {
+                                        if (e.surgery_kit_id === {{ $kit->id }}) {
+                                            status = 'despachado';
+                                        }
+                                    })
+                            }
+                        "
+                        :class="{
+                            'bg-yellow-100 text-warning':  status === 'em_separacao',
+                            'bg-orange-100 text-orange-700': status === 'aguardando_conferencia',
+                            'bg-blue-100 text-primary':    status === 'conferido',
+                            'bg-purple-100 text-purple-700': status === 'despachado',
+                            'bg-green-100 text-success':   status === 'recebido_hospital' || status === 'pronto',
+                            'bg-gray-100 text-gray-600':   status === 'utilizado' || status === 'devolvido',
+                        }"
+                        class="px-3 py-1 rounded-full text-xs font-bold"
+                        x-text="status.replace(/_/g, ' ')"
+                    >
+                        {{ $kit->statusLabel() }}
+                    </span>
+                </div>
+                @endforeach
+            </div>
+        </div>
+        @endif
+
+        @if($surgery->status === 'agendada')
+        <div class="bg-white rounded-2xl border border-border p-6 shadow-sm">
+            <h3 class="font-bold text-text-primary">Iniciar Montagem de Kit Completo (Caixa Cirúrgica)</h3>
+            <p class="text-xs text-text-secondary mt-1 mb-5">
+                Selecione o kit completo para enviar ao hospital com todos os tamanhos e sobressalentes do procedimento.
+            </p>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                @foreach($kit_templates as $tpl)
+                @php
+                    $isRecommended = $procNorm !== '' && (
+                        str_contains(mb_strtolower($tpl->procedimento), $procNorm) ||
+                        str_contains(mb_strtolower($tpl->nome), $procNorm) ||
+                        (str_contains($procNorm, 'quadril') && str_contains(mb_strtolower($tpl->nome . ' ' . $tpl->procedimento), 'quadril')) ||
+                        (str_contains($procNorm, 'joelho') && str_contains(mb_strtolower($tpl->nome . ' ' . $tpl->procedimento), 'joelho')) ||
+                        (str_contains($procNorm, 'tíbia') && str_contains(mb_strtolower($tpl->nome . ' ' . $tpl->procedimento), 'trauma')) ||
+                        (str_contains($procNorm, 'tibia') && str_contains(mb_strtolower($tpl->nome . ' ' . $tpl->procedimento), 'trauma'))
+                    );
+                @endphp
+                <div class="p-4 rounded-xl border {{ $isRecommended ? 'border-primary bg-blue-50/40' : 'border-border bg-surface' }} flex items-center justify-between gap-4">
+                    <div>
+                        @if($isRecommended)
+                            <span class="inline-block px-2 py-0.5 rounded-full text-[9px] font-bold bg-primary text-white mb-1">RECOMENDADO PARA ESTE PROCEDIMENTO</span>
+                        @endif
+                        <p class="font-bold text-sm text-text-primary">{{ $tpl->nome }}</p>
+                        <p class="text-xs text-text-secondary">{{ $tpl->fabricante }} • {{ $tpl->items_count }} itens no kit</p>
+                    </div>
+                    <form action="{{ route('surgery-kits.store', $surgery) }}" method="POST">
+                        @csrf
+                        <input type="hidden" name="kit_template_id" value="{{ $tpl->id }}">
+                        <button type="submit" class="px-4 py-2 bg-primary text-white rounded-xl text-xs font-bold hover:bg-primary/90 transition shrink-0">
+                            Iniciar Kit
+                        </button>
+                    </form>
+                </div>
+                @endforeach
+            </div>
+        </div>
+        @endif
+    </div>
+
+    <!-- TAB 3: Insurance Authorization Tab -->
+    <div x-show="tab === 'authorization'" class="flex flex-col gap-6">
+        @if($surgery->authorization)
+            @php $auth = $surgery->authorization; @endphp
+            <div class="bg-white rounded-2xl border border-border p-6 shadow-sm flex flex-col gap-6">
+                <div class="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
+                    <div>
+                        <p class="text-xs font-bold uppercase text-text-secondary">Guia de Autorização OPME</p>
+                        <h3 class="text-xl font-bold text-text-primary">{{ $auth->plano_saude }}</h3>
+                        <p class="text-xs text-text-secondary mt-1">
+                            Código/Guia: <span class="font-bold text-text-primary">{{ $auth->codigo_autorizacao ?? 'Não informado' }}</span>
+                            @if($auth->validade_autorizacao)
+                                • Validade: {{ $auth->validade_autorizacao->format('d/m/Y') }}
+                            @endif
+                        </p>
+                    </div>
+                    <span class="px-3 py-1 rounded-full text-xs font-bold {{ $auth->status === 'recebida' ? 'bg-green-100 text-success' : ($auth->status === 'vencida' ? 'bg-red-100 text-danger' : 'bg-amber-100 text-amber-700') }}">
+                        {{ strtoupper($auth->status) }}
+                    </span>
+                </div>
+
+                <!-- Authorized Items Table -->
+                <div>
+                    <h4 class="font-bold text-sm text-text-primary mb-3">Materiais Autorizados pelo Convênio</h4>
+                    <table class="w-full text-left text-sm border border-border rounded-xl overflow-hidden">
+                        <thead class="bg-surface text-xs text-text-secondary border-b border-border">
+                            <tr>
+                                <th class="px-4 py-2.5">Código</th>
+                                <th class="px-4 py-2.5">Descrição do Material</th>
+                                <th class="px-4 py-2.5 text-center">Qtd. Autorizada</th>
+                                <th class="px-4 py-2.5 text-center">Cobertura</th>
+                                <th class="px-4 py-2.5 text-right">Ação</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-border">
+                            @forelse($auth->items as $authItem)
+                            <tr>
+                                <td class="px-4 py-3 font-mono text-xs">{{ $authItem->codigo_produto ?? '—' }}</td>
+                                <td class="px-4 py-3 font-semibold">{{ $authItem->descricao_produto }}</td>
+                                <td class="px-4 py-3 text-center font-bold">{{ $authItem->quantidade_autorizada }}</td>
+                                <td class="px-4 py-3 text-center">
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold {{ $authItem->coberto ? 'bg-green-100 text-success' : 'bg-red-100 text-danger' }}">
+                                        {{ $authItem->coberto ? 'COBERTO' : 'NÃO COBERTO' }}
+                                    </span>
+                                </td>
+                                <td class="px-4 py-3 text-right">
+                                    <form action="{{ route('authorizations.remove-item', [$auth, $authItem]) }}" method="POST">
+                                        @csrf @method('DELETE')
+                                        <button class="text-xs font-bold text-danger hover:underline">Remover</button>
+                                    </form>
+                                </td>
+                            </tr>
+                            @empty
+                            <tr>
+                                <td colspan="5" class="px-4 py-6 text-center text-xs text-text-secondary italic">
+                                    Nenhum item listado na guia ainda. Adicione abaixo os materiais autorizados no papel do convênio.
+                                </td>
+                            </tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Add Item to Authorization -->
+                <form action="{{ route('authorizations.add-item', $auth) }}" method="POST" class="p-4 bg-surface rounded-xl border border-border grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+                    @csrf
+                    <div class="md:col-span-3 flex flex-col gap-1">
+                        <label class="text-[10px] font-bold uppercase text-text-secondary">Código Produto (Opcional)</label>
+                        <input type="text" name="codigo_produto" list="catalog-codes" placeholder="Ex: 01.26.54MB" class="bg-white border border-border rounded-lg px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-primary">
+                        <datalist id="catalog-codes">
+                            @foreach($catalog_products as $cp)
+                                <option value="{{ $cp->codigo }}">{{ $cp->nome }}</option>
+                            @endforeach
+                        </datalist>
+                    </div>
+                    <div class="md:col-span-5 flex flex-col gap-1">
+                        <label class="text-[10px] font-bold uppercase text-text-secondary">Descrição do Material Autorizado</label>
+                        <input type="text" name="descricao_produto" required placeholder="Ex: Componente Acetabular 54mm Medacta" class="bg-white border border-border rounded-lg px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-primary">
+                    </div>
+                    <div class="md:col-span-2 flex flex-col gap-1">
+                        <label class="text-[10px] font-bold uppercase text-text-secondary">Qtd. Autorizada</label>
+                        <input type="number" name="quantidade_autorizada" value="1" min="1" required class="bg-white border border-border rounded-lg px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-primary">
+                    </div>
+                    <input type="hidden" name="coberto" value="1">
+                    <div class="md:col-span-2">
+                        <button type="submit" class="w-full py-2 bg-primary text-white rounded-lg text-xs font-bold hover:bg-primary/90 transition">
+                            + Autorizar Item
+                        </button>
+                    </div>
+                </form>
+            </div>
+        @else
+            <div class="bg-surface rounded-2xl border border-border p-8 text-center flex flex-col items-center gap-4">
+                <div class="w-12 h-12 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center font-bold text-xl">!</div>
+                <div>
+                    <h3 class="font-bold text-text-primary text-lg">Nenhuma autorização do convênio registrada</h3>
+                    <p class="text-sm text-text-secondary mt-1 max-w-lg">
+                        Cadastre a guia de autorização do plano de saúde ({{ $surgery->plano_saude ?? 'não informado' }}) para que o sistema valide automaticamente quais materiais do kit/estoque estão cobertos e exija disclaimer médico para itens extras.
+                    </p>
+                </div>
+                <a href="{{ route('authorizations.create', $surgery) }}" class="px-6 py-3 bg-primary text-white rounded-xl text-sm font-bold shadow-sm hover:shadow-md transition">
+                    Registrar Autorização do Convênio
+                </a>
+            </div>
+        @endif
+    </div>
+
+    <!-- TAB 4: History Tab -->
     <div x-show="tab === 'history'" class="bg-white rounded-2xl border border-border p-8 shadow-sm">
         <h3 class="text-lg font-bold text-text-primary mb-6">Auditoria do Procedimento</h3>
         <div class="divide-y divide-border">
@@ -163,7 +514,7 @@
                     <span class="text-xs text-text-secondary">{{ $audit->created_at->format('d/m/Y H:i') }}</span>
                 </div>
                 <p class="text-xs text-text-secondary">Executor: <span class="font-bold">{{ $audit->user?->name ?? 'Sistema' }}</span></p>
-                <div class="mt-2 text-[10px] font-mono p-3 bg-surface border border-border rounded-lg opacity-80">
+                <div class="mt-2 text-[10px] font-mono p-3 bg-surface border border-border rounded-lg opacity-80 overflow-x-auto">
                     {{ json_encode($audit->after ?? $audit->metadata) }}
                 </div>
             </div>
@@ -173,53 +524,37 @@
         </div>
     </div>
 
-    {{-- Kits desta cirurgia com live status --}}
-    @if($surgery->kits && $surgery->kits->count() > 0)
-    <div class="bg-white rounded-2xl border border-border p-6 shadow-sm">
-        <h3 class="font-bold text-text-primary mb-4">Kits Cirúrgicos</h3>
-        <div class="flex flex-col gap-3">
-            @foreach($surgery->kits as $kit)
-            <div class="flex items-center justify-between p-4 bg-surface rounded-xl border border-border">
-                <div>
-                    <p class="font-semibold text-text-primary text-sm">{{ $kit->kitTemplate->nome }}</p>
-                    <a href="{{ route('surgery-kits.show', $kit) }}" class="text-xs text-primary hover:underline">Ver detalhes</a>
-                </div>
-                <span
-                    x-data="{ status: '{{ $kit->status }}' }"
-                    x-init="
-                        if (typeof Echo !== 'undefined') {
-                            Echo.private('operations')
-                                .listen('.kit.despachado', (e) => {
-                                    if (e.surgery_kit_id === {{ $kit->id }}) {
-                                        status = 'despachado';
-                                    }
-                                })
-                        }
-                    "
-                    :class="{
-                        'bg-yellow-100 text-warning':  status === 'em_separacao',
-                        'bg-orange-100 text-orange-700': status === 'aguardando_conferencia',
-                        'bg-blue-100 text-primary':    status === 'conferido',
-                        'bg-purple-100 text-purple-700': status === 'despachado',
-                        'bg-green-100 text-success':   status === 'recebido_hospital' || status === 'pronto',
-                        'bg-gray-100 text-gray-600':   status === 'utilizado' || status === 'devolvido',
-                    }"
-                    class="px-2.5 py-0.5 rounded-full text-xs font-medium"
-                    x-text="status.replace(/_/g, ' ')"
-                >
-                    {{ $kit->statusLabel() }}
+    <!-- Modal Disclaimer (Material Fora da Autorização) -->
+    <div x-show="disclaimerModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <div @click.away="disclaimerModal = false" class="bg-white rounded-2xl border border-border shadow-xl max-w-lg w-full p-6 flex flex-col gap-5">
+            <div>
+                <span class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 mb-2">
+                    MATERIAL FORA DA GUIA AUTORIZADA
                 </span>
+                <h3 class="text-lg font-bold text-text-primary">Disclaimer / Justificativa Médica</h3>
+                <p class="text-xs text-text-secondary mt-1">
+                    O item <strong x-text="disclaimerMaterialName"></strong> não consta nos materiais autorizados pelo convênio para esta cirurgia. Registre a justificativa clínica de urgência para respaldo de auditoria e faturamento.
+                </p>
             </div>
-            @endforeach
+
+            <form :action="disclaimerAction" method="POST" class="flex flex-col gap-4">
+                @csrf
+                <div class="flex flex-col gap-1">
+                    <label class="text-xs font-bold text-text-secondary">Justificativa de Uso (Obrigatória)</label>
+                    <textarea name="justificativa_uso" x-model="disclaimerText" :required="disclaimerRequired" rows="4"
+                        placeholder="Ex: Durante o procedimento constatou-se fratura/necessidade anatômica imprevista exigindo o implante de urgência..."
+                        class="w-full bg-surface border border-border rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-amber-500 outline-none"></textarea>
+                </div>
+                <div class="flex justify-end gap-3">
+                    <button type="button" @click="disclaimerModal = false" class="px-4 py-2 bg-white border border-border text-text-secondary rounded-xl text-sm font-semibold hover:bg-surface">
+                        Cancelar
+                    </button>
+                    <button type="submit" class="px-5 py-2 bg-amber-600 text-white rounded-xl text-sm font-bold hover:bg-amber-700 transition">
+                        Confirmar Uso c/ Disclaimer
+                    </button>
+                </div>
+            </form>
         </div>
     </div>
-    @else
-    <div class="bg-surface rounded-2xl border border-border p-5 flex items-center justify-between">
-        <p class="text-sm text-text-secondary">Nenhum kit iniciado para esta cirurgia.</p>
-        <a href="{{ route('surgery-kits.create', $surgery) }}" class="px-4 py-2 bg-primary text-white rounded-xl text-sm font-bold hover:bg-primary/90 transition">
-            Iniciar Kit
-        </a>
-    </div>
-    @endif
 </div>
 @endsection

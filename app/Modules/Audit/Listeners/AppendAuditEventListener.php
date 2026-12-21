@@ -19,7 +19,10 @@ class AppendAuditEventListener
         $entityType = Str::before($event->eventType, '.');
         $entityId = $this->resolveEntityId($event, $entityType);
 
+        $tenantId = auth()->user()?->tenant_id ?? 0;
+
         AuditEvent::create([
+            'tenant_id'     => $tenantId ?: null,
             'actor_user_id' => $event->actorId ?? null,
             'action'        => $event->eventType,
             'entity_type'   => $entityType,
@@ -29,7 +32,7 @@ class AppendAuditEventListener
             'metadata'      => $this->buildMetadata($event),
         ]);
 
-        Cache::forget('dashboard.kpis');
+        Cache::forget("dashboard.kpis.tenant.{$tenantId}");
 
         if ($event instanceof DivergenceDetected) {
             foreach ($event->divergences as $divergence) {

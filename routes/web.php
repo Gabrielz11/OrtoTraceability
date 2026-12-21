@@ -7,6 +7,7 @@ use App\Http\Controllers\DisplayController;
 use App\Http\Controllers\DivergenceController;
 use App\Http\Controllers\EvidenceController;
 use App\Http\Controllers\FindingController;
+use App\Http\Controllers\ImportController;
 use App\Http\Controllers\KitTemplateController;
 use App\Http\Controllers\MaterialController;
 use App\Http\Controllers\ProfileController;
@@ -95,6 +96,12 @@ Route::middleware(['auth', 'role:admin,auditor'])->group(function () {
     Route::post('findings/{finding}/investigate', [FindingController::class, 'investigate'])->name('findings.investigate');
     Route::post('findings/{finding}/resolutions', [FindingController::class, 'proposeResolution'])->name('findings.resolutions.store');
     Route::post('findings/resolutions/{resolution}/review', [FindingController::class, 'reviewResolution'])->name('findings.resolutions.review');
+
+    // ── Importação CSV em Staging (P0-12) ───────────────────────
+    Route::get('imports', [ImportController::class, 'index'])->name('imports.index');
+    Route::post('imports/stage', [ImportController::class, 'stage'])->name('imports.stage');
+    Route::get('imports/{batch}', [ImportController::class, 'show'])->name('imports.show');
+    Route::post('imports/{batch}/commit', [ImportController::class, 'commit'])->name('imports.commit');
 });
 
 // ── Display (TV/Kiosk) — público com URL assinada ───────────────

@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('content')
-<div class="flex flex-col gap-8">
+<div class="flex flex-col gap-6">
     <div class="flex items-center justify-between">
         <div>
             <h1 class="text-3xl font-bold text-text-primary">{{ __('Dashboard') }}</h1>
@@ -128,15 +128,16 @@
         </div>
     </div>
 
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        <!-- Near Expiry Items Table -->
-        <div class="lg:col-span-2 bg-white rounded-2xl border border-border shadow-sm overflow-hidden">
-            <div class="px-6 py-4 border-b border-border flex items-center justify-between bg-surface">
-                <h3 class="font-bold text-text-primary">Materiais em Risco</h3>
-                <a href="{{ route('materials.index') }}" class="text-xs text-primary font-bold hover:underline underline-offset-4">Ver todos</a>
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Near Expiry Items Table (scroll interno) -->
+        <div class="lg:col-span-2 bg-white rounded-2xl border border-border shadow-sm overflow-hidden flex flex-col max-h-[380px]">
+            <div class="px-6 py-4 border-b border-border flex items-center justify-between bg-surface shrink-0">
+                <h3 class="font-bold text-text-primary">{{ __('Materials at Risk') }}</h3>
+                <a href="{{ route('materials.index') }}" class="text-xs text-primary font-bold hover:underline underline-offset-4">{{ __('View all') }}</a>
             </div>
+            <div class="overflow-y-auto flex-1">
             <table class="w-full text-left text-sm">
-                <thead class="bg-surface-light border-b border-border text-text-secondary">
+                <thead class="bg-surface-light border-b border-border text-text-secondary sticky top-0 z-10">
                     <tr>
                         <th class="px-6 py-3 font-semibold text-[10px] uppercase">Material</th>
                         <th class="px-6 py-3 font-semibold text-[10px] uppercase">Lote</th>
@@ -169,14 +170,15 @@
                     @endforelse
                 </tbody>
             </table>
+            </div>
         </div>
 
-        <!-- Recent Activity Feed -->
-        <div class="bg-white rounded-2xl border border-border shadow-sm flex flex-col">
-            <div class="px-6 py-4 border-b border-border bg-surface">
-                <h3 class="font-bold text-text-primary">Atividade Recente</h3>
+        <!-- Recent Activity Feed (scroll interno) -->
+        <div class="bg-white rounded-2xl border border-border shadow-sm flex flex-col max-h-[380px]">
+            <div class="px-6 py-4 border-b border-border bg-surface shrink-0">
+                <h3 class="font-bold text-text-primary">{{ __('Recent Activity') }}</h3>
             </div>
-            <div class="p-6 flex flex-col gap-6 overflow-y-auto max-h-[400px]">
+            <div class="p-6 flex flex-col gap-5 overflow-y-auto flex-1">
                 @forelse($recent_audits as $audit)
                 <div class="flex gap-4 relative">
                     @if(!$loop->last)
@@ -224,9 +226,9 @@
                     });
             }
         }"
-        class="bg-white rounded-2xl border border-border shadow-sm p-6"
+        class="bg-white rounded-2xl border border-border shadow-sm p-6 max-h-[240px] overflow-y-auto"
     >
-        <h3 class="font-bold text-text-primary mb-4">Alertas em Tempo Real</h3>
+        <h3 class="font-bold text-text-primary mb-4">{{ __('Real-Time Alerts') }}</h3>
 
         <div x-show="alerts.length === 0" class="text-sm text-text-secondary italic">
             Nenhuma divergência detectada no momento.

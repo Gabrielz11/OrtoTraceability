@@ -64,16 +64,16 @@
         html.dark .bg-slate-100 { background-color: #1E293B !important; color: #E2E8F0 !important; }
     </style>
 </head>
-<body class="bg-white dark:bg-[#0B1323]">
-    <div class="min-h-screen flex">
-        <!-- Sidebar -->
-        <aside class="w-64 bg-surface border-r border-border p-6 flex flex-col gap-6">
-            <a href="{{ route('dashboard') }}" class="flex items-center -mx-2" aria-label="OrtoTraceability">
+<body class="bg-white dark:bg-[#0B1323] overflow-hidden">
+    <div class="h-screen overflow-hidden flex">
+        <!-- Sidebar fixa -->
+        <aside class="w-64 h-screen shrink-0 bg-surface border-r border-border p-5 flex flex-col gap-5 overflow-hidden">
+            <a href="{{ route('dashboard') }}" class="flex items-center -mx-2 shrink-0" aria-label="OrtoTraceability">
                 <img src="{{ asset('images/brand/logo-transparent.svg') }}" alt="OrtoTraceability" class="w-full max-w-[216px] h-auto dark:hidden">
                 <img src="{{ asset('images/brand/logo-dark.svg') }}" alt="OrtoTraceability" class="w-full max-w-[216px] h-auto hidden dark:block rounded-xl">
             </a>
 
-            <nav class="flex flex-col gap-1.5">
+            <nav class="flex-1 min-h-0 overflow-y-auto pr-1 flex flex-col gap-1.5">
                 <a href="{{ route('dashboard') }}" class="flex items-center gap-3 p-3 rounded-xl {{ request()->routeIs('dashboard') ? 'bg-primary text-white shadow-sm' : 'text-text-secondary hover:bg-white transition' }}">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"></path></svg>
                     {{ __('Dashboard') }}
@@ -120,7 +120,7 @@
                 </a>
             </nav>
 
-            <div class="mt-auto pt-4 border-t border-border space-y-4">
+            <div class="mt-auto pt-4 border-t border-border space-y-4 shrink-0">
                 <!-- Controles de Tema (Dark/Light) e Idioma (PT/EN) -->
                 <div class="flex items-center justify-between gap-2">
                     <button type="button" id="theme-toggle-btn"
@@ -163,8 +163,8 @@
             </div>
         </aside>
 
-        <!-- Main Content -->
-        <main class="flex-1 p-8 overflow-y-auto">
+        <!-- Main Content (scroll isolado do módulo) -->
+        <main class="flex-1 h-screen overflow-y-auto p-6 lg:p-8">
             @if(session('success'))
                 <div class="mb-6 bg-green-50 text-success p-4 rounded-2xl border border-green-100 flex items-center gap-3">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>

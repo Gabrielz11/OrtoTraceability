@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\FindingController;
 use App\Http\Controllers\ImportController;
+use App\Http\Controllers\ReportExportController;
 use App\Http\Controllers\TraceabilityExplorerController;
 use App\Http\Resources\DivergenceResource;
 use App\Http\Resources\MaterialLifecycleEventResource;
@@ -94,6 +95,10 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/imports/stage', [ImportController::class, 'stage']);
         Route::get('/imports/{batch}', [ImportController::class, 'show']);
         Route::post('/imports/{batch}/commit', [ImportController::class, 'commit']);
+
+        Route::get('/dashboard/audit-metrics', [ReportExportController::class, 'auditMetrics']);
+        Route::get('/reports/export/findings', [ReportExportController::class, 'exportFindings']);
+        Route::get('/reports/export/balances', [ReportExportController::class, 'exportBalances']);
     });
 
     // ── Dashboard Stats ─────────────────────────────────────────

@@ -15,11 +15,13 @@
         'nearExpiry' => $s->isNearExpiry(),
     ])->values();
 
-    $procNorm = mb_strtolower($surgery->procedimento ?? '');
+    $procNorm   = mb_strtolower($surgery->procedimento ?? '');
+    $canOperate = in_array(auth()->user()->role ?? '', ['admin', 'instrumentator'], true);
+    $canAudit   = in_array(auth()->user()->role ?? '', ['admin', 'auditor'], true);
 @endphp
 
 <div class="flex flex-col gap-8" x-data="{
-    tab: 'materials',
+    tab: @js(in_array(request('tab'), ['materials', 'kits', 'authorization', 'evidence', 'audit_engine', 'history'], true) ? request('tab') : 'materials'),
     disclaimerModal: false,
     disclaimerAction: '',
     disclaimerMaterialName: '',
@@ -46,6 +48,7 @@
                 <span class="text-xl font-semibold text-text-secondary">{{ $surgery->data_hora->format('d/m/Y H:i') }}</span>
             </div>
         </div>
+        @if($canOperate)
         <div class="flex flex-wrap gap-3">
             <button onclick="generateTvUrl({{ $surgery->id }})" class="px-5 py-2.5 bg-slate-900 text-white rounded-2xl font-bold shadow-sm hover:bg-slate-800 transition flex items-center gap-2">
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg>
@@ -72,6 +75,7 @@
                     .catch(e => alert('Erro ao gerar link da TV. Verifique os logs.'));
             }
         </script>
+        @endif
     </div>
 
     <!-- Status Banner -->
@@ -91,7 +95,7 @@
             </div>
         </div>
         <div class="flex gap-2">
-            @if($surgery->status === 'agendada')
+            @if($canOperate && $surgery->status === 'agendada')
                 <form action="{{ route('surgeries.change_status', $surgery) }}" method="POST">
                     @csrf
                     <input type="hidden" name="status" value="realizada">
@@ -130,6 +134,21 @@
                 <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-700">PENDENTE</span>
             @endif
         </button>
+        <button @click="tab = 'evidence'" :class="tab === 'evidence' ? 'border-primary text-primary' : 'border-transparent text-text-secondary hover:text-text-primary'" class="px-5 py-3 font-semibold border-b-2 transition flex items-center gap-2">
+            Evidências & Cobrança
+            <span class="px-2 py-0.5 rounded-full text-xs bg-surface border border-border">{{ $evidences->count() }} / {{ $billingObservations->count() }}</span>
+        </button>
+        <button @click="tab = 'audit_engine'" :class="tab === 'audit_engine' ? 'border-primary text-primary' : 'border-transparent text-text-secondary hover:text-text-primary'" class="px-5 py-3 font-semibold border-b-2 transition flex items-center gap-2">
+            Auditoria Determinística
+            @php $lastRun = $auditRuns->first(); @endphp
+            @if($lastRun)
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold {{ $lastRun->overall_outcome === 'PASS' ? 'bg-green-100 text-success' : ($lastRun->overall_outcome === 'FAIL' ? 'bg-red-100 text-danger' : 'bg-amber-100 text-amber-800') }}">
+                    {{ $lastRun->overall_outcome }}
+                </span>
+            @else
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-surface border border-border text-text-secondary">N/A</span>
+            @endif
+        </button>
         <button @click="tab = 'history'" :class="tab === 'history' ? 'border-primary text-primary' : 'border-transparent text-text-secondary hover:text-text-primary'" class="px-5 py-3 font-semibold border-b-2 transition">
             Histórico Procedimento
         </button>
@@ -138,7 +157,7 @@
     <!-- TAB 1: Materials Tab (Linked to Real Stock + Disclaimer) -->
     <div x-show="tab === 'materials'" class="grid grid-cols-1 lg:grid-cols-12 gap-8">
         <!-- Linked Materials List -->
-        <div class="lg:col-span-7 bg-white rounded-2xl border border-border overflow-hidden shadow-sm self-start">
+        <div class="{{ $canOperate ? 'lg:col-span-7' : 'lg:col-span-12' }} bg-white rounded-2xl border border-border overflow-hidden shadow-sm self-start">
             <div class="px-6 py-4 border-b border-border bg-surface flex items-center justify-between">
                 <h3 class="font-bold text-text-primary">Materiais Separados / Utilizados</h3>
                 <span class="text-xs text-text-secondary">{{ $surgery->materials->count() }} {{ $surgery->materials->count() === 1 ? 'item' : 'itens' }}</span>
@@ -189,7 +208,7 @@
                         </td>
                         <td class="px-6 py-4 text-right">
                             <div class="flex gap-2 justify-end">
-                                @if($material->pivot->acao == 'reservado' && $surgery->status != 'cancelada')
+                                @if($canOperate && $material->pivot->acao == 'reservado' && $surgery->status != 'cancelada')
                                     @if($foraDaGuia)
                                         <button type="button"
                                             @click="openUseModal('{{ route('surgeries.use', [$surgery, $material]) }}', @js($material->nome), true)"
@@ -208,6 +227,8 @@
                                     </form>
                                 @elseif($material->pivot->acao == 'usado')
                                     <span class="text-[11px] text-text-secondary italic">Imutável após uso</span>
+                                @elseif(!$canOperate)
+                                    <span class="text-[11px] text-text-secondary italic">Somente leitura</span>
                                 @endif
                             </div>
                         </td>
@@ -225,6 +246,7 @@
         </div>
 
         <!-- Add Material from Real Stock (with Live Search) -->
+        @if($canOperate)
         <div class="lg:col-span-5 bg-surface rounded-2xl border border-border p-6 shadow-sm flex flex-col gap-4 self-start"
             x-data="{
                 search: '',
@@ -303,6 +325,7 @@
                 </div>
             @endif
         </div>
+        @endif
     </div>
 
     <!-- TAB 2: Surgical Kits Tab -->
@@ -311,7 +334,7 @@
         <div class="bg-white rounded-2xl border border-border p-6 shadow-sm">
             <div class="flex items-center justify-between mb-4">
                 <h3 class="font-bold text-text-primary">Kits Iniciados para esta Cirurgia</h3>
-                @if($surgery->status === 'agendada')
+                @if($canOperate && $surgery->status === 'agendada')
                     <a href="{{ route('surgery-kits.create', $surgery) }}" class="px-4 py-2 bg-primary text-white rounded-xl text-xs font-bold hover:bg-primary/90 transition">
                         + Adicionar Outro Kit
                     </a>
@@ -323,7 +346,9 @@
                     <div>
                         <p class="font-bold text-text-primary text-sm">{{ $kit->kitTemplate->nome }}</p>
                         <p class="text-xs text-text-secondary">{{ $kit->kitTemplate->fabricante }} • {{ $kit->kitTemplate->procedimento }}</p>
-                        <a href="{{ route('surgery-kits.show', $kit) }}" class="inline-block mt-1 text-xs font-bold text-primary hover:underline">Abrir montagem / conferência →</a>
+                        @if($canOperate)
+                            <a href="{{ route('surgery-kits.show', $kit) }}" class="inline-block mt-1 text-xs font-bold text-primary hover:underline">Abrir montagem / conferência →</a>
+                        @endif
                     </div>
                     <span
                         x-data="{ status: '{{ $kit->status }}' }"
@@ -356,7 +381,7 @@
         </div>
         @endif
 
-        @if($surgery->status === 'agendada')
+        @if($canOperate && $surgery->status === 'agendada')
         <div class="bg-white rounded-2xl border border-border p-6 shadow-sm">
             <h3 class="font-bold text-text-primary">Iniciar Montagem de Kit Completo (Caixa Cirúrgica)</h3>
             <p class="text-xs text-text-secondary mt-1 mb-5">
@@ -392,6 +417,10 @@
                 </div>
                 @endforeach
             </div>
+        </div>
+        @elseif(!$canOperate && (!$surgery->kits || $surgery->kits->count() === 0))
+        <div class="bg-white rounded-2xl border border-border p-8 text-center text-xs text-text-secondary italic shadow-sm">
+            Nenhum kit cirúrgico iniciado para este procedimento.
         </div>
         @endif
     </div>
@@ -442,10 +471,14 @@
                                     </span>
                                 </td>
                                 <td class="px-4 py-3 text-right">
-                                    <form action="{{ route('authorizations.remove-item', [$auth, $authItem]) }}" method="POST">
-                                        @csrf @method('DELETE')
-                                        <button class="text-xs font-bold text-danger hover:underline">Remover</button>
-                                    </form>
+                                    @if($canOperate)
+                                        <form action="{{ route('authorizations.remove-item', [$auth, $authItem]) }}" method="POST">
+                                            @csrf @method('DELETE')
+                                            <button class="text-xs font-bold text-danger hover:underline">Remover</button>
+                                        </form>
+                                    @else
+                                        <span class="text-[11px] text-text-secondary italic">Somente leitura</span>
+                                    @endif
                                 </td>
                             </tr>
                             @empty
@@ -460,6 +493,7 @@
                 </div>
 
                 <!-- Add Item to Authorization -->
+                @if($canOperate)
                 <form action="{{ route('authorizations.add-item', $auth) }}" method="POST" class="p-4 bg-surface rounded-xl border border-border grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
                     @csrf
                     <div class="md:col-span-3 flex flex-col gap-1">
@@ -486,6 +520,7 @@
                         </button>
                     </div>
                 </form>
+                @endif
             </div>
         @else
             <div class="bg-surface rounded-2xl border border-border p-8 text-center flex flex-col items-center gap-4">
@@ -496,9 +531,11 @@
                         Cadastre a guia de autorização do plano de saúde ({{ $surgery->plano_saude ?? 'não informado' }}) para que o sistema valide automaticamente quais materiais do kit/estoque estão cobertos e exija disclaimer médico para itens extras.
                     </p>
                 </div>
-                <a href="{{ route('authorizations.create', $surgery) }}" class="px-6 py-3 bg-primary text-white rounded-xl text-sm font-bold shadow-sm hover:shadow-md transition">
-                    Registrar Autorização do Convênio
-                </a>
+                @if($canOperate)
+                    <a href="{{ route('authorizations.create', $surgery) }}" class="px-6 py-3 bg-primary text-white rounded-xl text-sm font-bold shadow-sm hover:shadow-md transition">
+                        Registrar Autorização do Convênio
+                    </a>
+                @endif
             </div>
         @endif
     </div>
@@ -521,6 +558,196 @@
             @empty
             <p class="py-8 text-center text-text-secondary italic">Ainda não há registros relevantes.</p>
             @endforelse
+        </div>
+    </div>
+
+    <!-- TAB: Evidências & Cobrança Observada (P0-07 / P0-08) -->
+    <div x-show="tab === 'evidence'" x-cloak class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Evidências Privadas (SHA-256) -->
+        <div class="bg-white rounded-2xl border border-border p-6 shadow-sm space-y-5">
+            <div>
+                <h3 class="text-base font-bold text-text-primary">Evidências Documentais Privadas (SHA-256)</h3>
+                <p class="text-xs text-text-secondary mt-1">PDF, PNG, JPG, CSV, TXT ou JSON (máx. 10 MB) verificados por hash SHA-256 no servidor.</p>
+            </div>
+
+            <form method="POST" action="{{ route('surgeries.evidence.store', $surgery) }}" enctype="multipart/form-data" class="space-y-3 bg-surface p-4 rounded-xl border border-border">
+                @csrf
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-text-secondary mb-1">Tipo de Vínculo</label>
+                        <select name="link_type" class="w-full rounded-xl border border-border px-3 py-2 text-xs bg-white">
+                            <option value="surgical_sheet">Folha de Sala</option>
+                            <option value="authorization_guide">Guia de Autorização</option>
+                            <option value="medical_disclaimer">Disclaimer Médico</option>
+                            <option value="billing_invoice">Espelho de Cobrança</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-text-secondary mb-1">Arquivo</label>
+                        <input type="file" name="file" required class="w-full text-xs text-text-secondary">
+                    </div>
+                </div>
+                <button type="submit" class="px-4 py-2 bg-primary text-white rounded-xl text-xs font-bold hover:bg-blue-700 transition">
+                    Anexar Evidência Privada
+                </button>
+            </form>
+
+            <div class="space-y-2">
+                @forelse($evidences as $ev)
+                <div class="border border-border rounded-xl p-3 flex items-center justify-between text-xs">
+                    <div>
+                        <div class="font-semibold text-text-primary">{{ $ev->original_filename }} (v{{ $ev->version }})</div>
+                        <div class="font-mono text-[11px] text-text-secondary">SHA-256: {{ substr($ev->sha256, 0, 20) }}… · {{ number_format($ev->byte_size / 1024, 1) }} KB</div>
+                    </div>
+                    <a href="{{ route('evidence.download', $ev) }}" class="text-primary font-bold hover:underline">Download</a>
+                </div>
+                @empty
+                <p class="text-xs text-text-secondary italic py-4 text-center">Nenhuma evidência anexada a esta cirurgia.</p>
+                @endforelse
+            </div>
+        </div>
+
+        <!-- Cobrança Observada (P0-08) -->
+        <div class="bg-white rounded-2xl border border-border p-6 shadow-sm space-y-5">
+            <div>
+                <h3 class="text-base font-bold text-text-primary">Cobrança Observada (BCMath / Moeda Explícita)</h3>
+                <p class="text-xs text-text-secondary mt-1">Registra linhas de cobrança ou estorno para conciliação contra o consumo confirmado (AUD-003).</p>
+            </div>
+
+            @if($canAudit)
+            <form method="POST" action="{{ route('surgeries.billing.store', $surgery) }}" class="space-y-3 bg-surface p-4 rounded-xl border border-border">
+                @csrf
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-text-secondary mb-1">Documento / Fatura</label>
+                        <input type="text" name="document_ref" required placeholder="Ex: FAT-2026-001" class="w-full rounded-xl border border-border px-3 py-2 text-xs bg-white">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-text-secondary mb-1">Chave da Linha</label>
+                        <input type="text" name="business_line_key" required placeholder="Ex: BL-ITEM-1" class="w-full rounded-xl border border-border px-3 py-2 text-xs bg-white">
+                    </div>
+                    <div class="sm:col-span-2">
+                        <label class="block text-xs font-semibold text-text-secondary mb-1">Produto do Catálogo</label>
+                        <select name="product_template_id" required class="w-full rounded-xl border border-border px-3 py-2 text-xs bg-white">
+                            @foreach($catalog_products as $prod)
+                                <option value="{{ $prod->id }}">{{ $prod->codigo }} — {{ $prod->nome }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-text-secondary mb-1">Quantidade</label>
+                        <input type="number" step="0.0001" min="0.0001" name="quantity" required value="1" class="w-full rounded-xl border border-border px-3 py-2 text-xs bg-white">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-text-secondary mb-1">Preço Unitário (opcional)</label>
+                        <input type="number" step="0.01" min="0" name="unit_price" placeholder="Ex: 350.00" class="w-full rounded-xl border border-border px-3 py-2 text-xs bg-white">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-text-secondary mb-1">Moeda (ISO-4217)</label>
+                        <input type="text" name="currency" value="BRL" maxlength="3" required class="w-full rounded-xl border border-border px-3 py-2 text-xs bg-white uppercase">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-text-secondary mb-1">Tipo</label>
+                        <select name="line_type" class="w-full rounded-xl border border-border px-3 py-2 text-xs bg-white">
+                            <option value="charge">Cobrança (charge)</option>
+                            <option value="credit_reversal">Estorno (credit_reversal)</option>
+                        </select>
+                    </div>
+                    <div class="sm:col-span-2">
+                        <label class="block text-xs font-semibold text-text-secondary mb-1">Motivo da Revisão (opcional — para v2+ do mesmo documento)</label>
+                        <input type="text" name="revision_reason" maxlength="255" placeholder="Ex: Retificação de quantidade após conferência de folha de sala" class="w-full rounded-xl border border-border px-3 py-2 text-xs bg-white">
+                    </div>
+                </div>
+                <button type="submit" class="px-4 py-2 bg-primary text-white rounded-xl text-xs font-bold hover:bg-blue-700 transition">
+                    Registrar Cobrança Observada
+                </button>
+            </form>
+            @endif
+
+            <div class="space-y-3">
+                @forelse($billingObservations as $obs)
+                <div class="border border-border rounded-xl p-3 text-xs space-y-1.5">
+                    <div class="flex items-center justify-between">
+                        <span class="font-bold text-text-primary">{{ $obs->external_document_ref }} · Rev v{{ $obs->revision }}</span>
+                        <span class="px-2 py-0.5 rounded-full font-semibold {{ $obs->document_state === 'confirmed' ? 'bg-green-100 text-success' : 'bg-slate-100 text-text-secondary' }}">
+                            {{ $obs->document_state }}
+                        </span>
+                    </div>
+                    @foreach($obs->lines as $bl)
+                        <div class="font-mono text-[11px] text-text-secondary">
+                            {{ $bl->product_ref }} · {{ $bl->line_type }} · Qtd: {{ $bl->quantity }} · {{ $bl->currency }} {{ $bl->unit_price ?? 'N/I' }}
+                        </div>
+                    @endforeach
+                    @if($obs->revision_reason)
+                        <div class="text-[11px] text-text-secondary italic">Motivo da revisão: {{ $obs->revision_reason }}</div>
+                    @endif
+                </div>
+                @empty
+                <p class="text-xs text-text-secondary italic py-4 text-center">Nenhuma observação de cobrança registrada.</p>
+                @endforelse
+            </div>
+        </div>
+    </div>
+
+    <!-- TAB: Auditoria Determinística (P0-09 / P0-10) -->
+    <div x-show="tab === 'audit_engine'" x-cloak class="space-y-6">
+        <div class="bg-white rounded-2xl border border-border p-6 shadow-sm flex flex-wrap items-center justify-between gap-4">
+            <div>
+                <h3 class="text-base font-bold text-text-primary">Motor de Auditoria Determinística (AUD-001 a AUD-010)</h3>
+                <p class="text-xs text-text-secondary mt-1">Avalia snapshot congelado de custódia, autorização, cobrança e evidências sem alterar fatos operacionais.</p>
+            </div>
+            @if($canAudit)
+            <form method="POST" action="{{ route('surgeries.audit.run', $surgery) }}">
+                @csrf
+                <button type="submit" class="px-5 py-2.5 bg-primary text-white rounded-xl text-xs font-bold shadow-sm hover:bg-blue-700 transition">
+                    Executar Auditoria Determinística
+                </button>
+            </form>
+            @endif
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div class="bg-white rounded-2xl border border-border p-6 shadow-sm space-y-3">
+                <h4 class="text-sm font-bold text-text-primary">Achados da Cirurgia ({{ $findings->count() }})</h4>
+                @forelse($findings as $f)
+                <div class="border border-border rounded-xl p-3 flex items-center justify-between text-xs">
+                    <div>
+                        <span class="font-bold text-text-primary">{{ $f->rule_key }}</span>
+                        <span class="font-mono text-text-secondary ml-2">{{ $f->subject_key }}</span>
+                        <div class="text-[11px] text-text-secondary mt-0.5">Status: <strong>{{ $f->current_status }}</strong></div>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="px-2 py-0.5 rounded-full font-bold {{ $f->last_outcome === 'FAIL' ? 'bg-red-100 text-danger' : ($f->last_outcome === 'UNKNOWN' ? 'bg-amber-100 text-amber-800' : 'bg-green-100 text-success') }}">
+                            {{ $f->last_outcome }}
+                        </span>
+                        @if($canAudit)
+                            <a href="{{ route('findings.show', $f) }}" class="text-primary font-bold hover:underline">Revisar</a>
+                        @endif
+                    </div>
+                </div>
+                @empty
+                <p class="text-xs text-text-secondary italic py-4 text-center">Nenhum achado registrado para esta cirurgia.</p>
+                @endforelse
+            </div>
+
+            <div class="bg-white rounded-2xl border border-border p-6 shadow-sm space-y-3">
+                <h4 class="text-sm font-bold text-text-primary">Histórico de Execuções ({{ $auditRuns->count() }})</h4>
+                @forelse($auditRuns as $r)
+                <div class="border border-border rounded-xl p-3 text-xs space-y-1">
+                    <div class="flex items-center justify-between">
+                        <span class="font-bold text-text-primary">Run #{{ $r->id }} ({{ $r->trigger }} · v{{ $r->rule_set_version }})</span>
+                        <span class="px-2 py-0.5 rounded-full font-bold {{ $r->overall_outcome === 'PASS' ? 'bg-green-100 text-success' : ($r->overall_outcome === 'FAIL' ? 'bg-red-100 text-danger' : 'bg-amber-100 text-amber-800') }}">
+                            {{ $r->overall_outcome }}
+                        </span>
+                    </div>
+                    <div class="font-mono text-[11px] text-text-secondary">
+                        Snapshot: {{ substr($r->input_snapshot_hash, 0, 16) }}… · {{ $r->reference_time?->format('d/m/Y H:i') }}
+                    </div>
+                </div>
+                @empty
+                <p class="text-xs text-text-secondary italic py-4 text-center">Nenhuma auditoria executada ainda.</p>
+                @endforelse
+            </div>
         </div>
     </div>
 

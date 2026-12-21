@@ -49,7 +49,7 @@ Route::middleware(['auth', 'role:admin,instrumentator'])->group(function () {
     Route::resource('materials', MaterialController::class);
     Route::post('materials/{material}/status', [MaterialController::class, 'changeStatus'])->name('materials.change_status');
 
-    Route::resource('surgeries', SurgeryController::class);
+    Route::resource('surgeries', SurgeryController::class)->except(['show']);
     Route::post('surgeries/{surgery}/status', [SurgeryController::class, 'changeStatus'])->name('surgeries.change_status');
     Route::post('surgeries/{surgery}/link', [SurgeryController::class, 'linkMaterial'])->name('surgeries.link');
     Route::post('surgeries/{surgery}/link-stock', [SurgeryController::class, 'linkStockItem'])->name('surgeries.link_stock');
@@ -95,8 +95,16 @@ Route::middleware(['auth', 'role:admin,instrumentator'])->group(function () {
     Route::delete('authorizations/{authorization}/items/{item}', [AuthorizationController::class, 'removeItem'])->name('authorizations.remove-item');
 });
 
+// ── Visualização de Cirurgia + Evidências (Admin + Instrumentador + Auditor) ──
+Route::middleware(['auth', 'role:admin,instrumentator,auditor'])->group(function () {
+    Route::get('surgeries/{surgery}', [SurgeryController::class, 'show'])->name('surgeries.show');
+    Route::post('surgeries/{surgery}/evidence', [SurgeryController::class, 'attachEvidence'])->name('surgeries.evidence.store');
+});
+
 // ── Admin + Auditor ─────────────────────────────────────────────
 Route::middleware(['auth', 'role:admin,auditor'])->group(function () {
+    Route::post('surgeries/{surgery}/billing', [SurgeryController::class, 'recordBilling'])->name('surgeries.billing.store');
+    Route::post('surgeries/{surgery}/audit-run', [SurgeryController::class, 'runAudit'])->name('surgeries.audit.run');
     Route::get('audit', [AuditController::class, 'index'])->name('audit.index');
     Route::get('divergences', [DivergenceController::class, 'index'])->name('divergences.index');
     Route::patch('divergences/{divergence}/acknowledge', [DivergenceController::class, 'acknowledge'])->name('divergences.acknowledge');

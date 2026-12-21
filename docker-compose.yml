@@ -126,6 +126,7 @@ services:
         image: 'mysql:8.0'
         container_name: ortotraceability-mysql
         restart: unless-stopped
+        command: ['--log-bin-trust-function-creators=1']
         ports:
             - '${DB_PORT:-3306}:3306'
         environment:

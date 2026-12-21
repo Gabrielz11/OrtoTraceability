@@ -1,3 +1,11 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="public/images/brand/logo-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="public/images/brand/logo-transparent.svg">
+    <img alt="OrtoTraceability" src="public/images/brand/logo-transparent.svg" width="380">
+  </picture>
+</p>
+
 # OrtoTraceability
 
 [![Laravel 12](https://img.shields.io/badge/Laravel-12.x-FF2D20?logo=laravel&logoColor=white)](https://laravel.com)

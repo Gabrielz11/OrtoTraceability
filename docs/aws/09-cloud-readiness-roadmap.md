@@ -16,6 +16,7 @@ This document tracks the concrete gap between today's local codebase and AWS rea
 - [x] **Tenant-partitioned evidence keys:** `EvidenceService` stores objects under `evidence/t{tenantId}/{uuid}.{ext}` with server-side SHA-256 verification.
 - [x] **RDS-compatible MySQL triggers:** `log_bin_trust_function_creators=1` already verified on `mysql_test` with all append-only triggers.
 - [x] **Audit log redaction:** `SecurityAuditService` masks sensitive keys before persisting payloads.
+- [x] **Core functional P0 MVP complete (`P0-00` to `P0-14`, Gate G3):** Findings Center with author ≠ reviewer segregation (`P0-10`), Traceability Explorer (`P0-11`), staged CSV import (`P0-12`), persisted metrics dashboard & CSV-injection-safe export (`P0-13`), and official E2E acceptance suite (`AT-30`, `P0-14`) are implemented and verified locally.
 
 ### Required Application Adjustments Before First AWS Deployment
 - [ ] **Production web server stage in `Dockerfile`:** Replace `php artisan serve` (local dev only) with **Nginx + PHP-FPM 8.4** (or Laravel Octane/FrankenPHP) in a dedicated `production` build target.
@@ -24,7 +25,6 @@ This document tracks the concrete gap between today's local codebase and AWS rea
 - [ ] **Make evidence disk configurable:** Update `app/Modules/Evidence/Application/Services/EvidenceService.php` to read `config('filesystems.evidence_disk', 'local')` instead of hardcoded `Storage::disk('local')`.
 - [ ] **Configure `TrustProxies` for ALB:** Ensure Laravel trusts `X-Forwarded-For`, `X-Forwarded-Proto`, and `X-Forwarded-Port` from the ALB so HTTPS URLs and `SESSION_SECURE_COOKIE=true` work reliably.
 - [ ] **Production cache warming:** Run `config:cache`, `route:cache`, and `view:cache` in production builds instead of `config:clear`.
-- [ ] **Finish Core Functional Backlog (`P0-10` to `P0-14`):** Complete Findings Center, human review segregation (author ≠ reviewer), exports, and end-to-end operational audit workflow locally before cloud provisioning.
 
 ---
 

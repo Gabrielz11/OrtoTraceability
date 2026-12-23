@@ -70,12 +70,12 @@ The table below distinguishes between **implemented and test-verified** capabili
 | **Private evidence management & hash-chained security audit** (`P0-07`) | Implemented & Verified | `EvidenceService` (private local storage, server-side SHA-256 on store & retrieve, extension/MIME allowlist, path-traversal and executable payload blocking), `SecurityAuditService` (deterministic SHA-256 hash chain per tenant/stream with head-row locking and PHI redaction), `EvidenceController` (`EvidenceAndSecurityAuditTest`). |
 | **Observed/simulated billing revisions** (`P0-08`) | Implemented & Verified | `BillingObservationService`, `billing_observations`, `billing_observation_lines` with strict `BCMath` decimal arithmetic (zero floats), explicit ISO-4217 currency, `credit_reversal` lines, `supersedes_id`, and persisted `null` vs. `0.0000` distinction (`BillingObservationTest`). |
 | **Deterministic audit engine (`AUD-001`–`AUD-010`)** (`P0-09`) | Implemented & Verified | `DeterministicAuditEngineService`, `rule_versions`, `audit_runs`, `findings`, `finding_occurrences` over immutable snapshots with explicit `reference_time`, deterministic re-execution without duplicate findings, and full `PASS` / `FAIL` / `UNKNOWN` / `NOT_APPLICABLE` classification (`DeterministicAuditEngineIntegratedTest`). |
-| **Surgical workflow UI, Kits & Real-time OR Display** | Implemented (Web UI) | Blade + Tailwind + Alpine.js interface for surgeries (`procedimento`, `plano_saude`, live stock search, medical disclaimer modal for out-of-authorization use), surgical kit templates, stock management, and signed-URL Laravel Reverb kiosk display (`/display/surgery/{id}`). |
-| **Findings review center & human exception workflow** (`P0-10`) | Planned | Author ≠ reviewer segregation of duties, exception approval without altering calculated deltas, and automatic reopening on fingerprint changes. |
-| **Traceability Explorer UI (reverse lot/serial lookup)** (`P0-11`) | Planned | Dedicated search UI for lot/serial timeline, bucket balances, linked cases, and evidence within tenant scope. |
-| **Staged CSV import pipeline** (`P0-12`) | Planned | Private CSV staging, schema validation, preview/rejections, and idempotent transactional commit. |
-| **Persisted metrics dashboard & safe CSV export** (`P0-13`) | Partially Implemented | Dashboard KPIs exist (tenant-scoped); `UNKNOWN` separation, calculation metadata, and formula-injection-safe CSV export are planned. |
-| **Official E2E demo seeder & full acceptance runbook** (`P0-14`) | Planned | Repeatable synthetic demo seeder matching the full acceptance scenario and end-to-end verification across restarts. |
+| **Surgical workflow UI, Kits & Real-time OR Display** | Implemented & Verified | Blade + Tailwind + Alpine.js interface for surgeries (`procedimento`, `plano_saude`, live stock search, medical disclaimer modal for out-of-authorization use, integrated **Evidence & Billing** and **Deterministic Audit** tabs with role-aware UI), surgical kit templates, stock management, and signed-URL Laravel Reverb kiosk display (`/display/surgery/{id}`) (`SurgeryStockAndAuthorizationFlowTest`, `SurgeryAuditAndEvidenceUiTest`). |
+| **Findings review center & human exception workflow** (`P0-10`) | Implemented & Verified | `FindingReviewService`, `FindingController`, `finding_resolutions`, `review_decisions` with database append-only triggers, mandatory evidence, author ≠ reviewer segregation of duties (`403` on self-review), exception approval without altering calculated deltas, and automatic reopening on fingerprint changes (`FindingReviewAndReopenTest`). |
+| **Traceability Explorer UI (direct & reverse lot/serial lookup)** (`P0-11`) | Implemented & Verified | `TraceabilityExplorerService`, `TraceabilityExplorerController` (Web UI + `/api/traceability/explore`) returning full custody timeline, bucket balances, impacted surgical cases, linked evidence, and audit findings strictly scoped to the authenticated tenant (`TraceabilityExplorerTest`). |
+| **Staged CSV import pipeline** (`P0-12`) | Implemented & Verified | `CsvImportService`, `CsvSecurityValidator`, `ImportController`, `import_batches`, `source_records` with private staging, per-row validation preview, binary/script/formula-injection blocking, and idempotent transactional commit (`CsvImportStagingTest`). |
+| **Persisted metrics dashboard, safe CSV export, dark mode & i18n** (`P0-13`) | Implemented & Verified | `AuditMetricsService`, `ReportExportService`, `DashboardController`, `ReportExportController`, `SetLocale` middleware with explicit `FAIL` vs. `UNKNOWN` separation, `calculated_at` metadata, CSV formula-injection neutralization (`=`, `+`, `-`, `@`), dark mode, and `PT/EN` i18n (`DashboardMetricsAndCsvExportTest`). |
+| **Official E2E demo seeder & full acceptance verification** (`P0-14`) | Implemented & Verified | Idempotent `AcceptanceDemoSeeder` (`OT-DEMO-001`, Tenant A/B, 3 RBAC roles) and end-to-end acceptance suite `AcceptanceDemoE2ETest` (`AT-30`) verifying balance reconstruction, Run 1 divergences, human review segregation, explorer isolation, CSV export, and v2 correction + Run 2 (`PASS` preserving Run 1). |
 
 ---
 
@@ -165,24 +165,29 @@ All custody changes flow through [`CustodyLedgerService`](app/Modules/Traceabili
 
 ## 9. System Architecture
 
-OrtoTraceability is structured as a **modular monolith** in Laravel 12, organized by bounded contexts under `app/Modules/`:
+OrtoTraceability is structured as a **modular monolith** in Laravel 12, organized across 13 bounded contexts under `app/Modules/` (`Audit`, `AuditEngine`, `Authorization`, `Billing`, `Evidence`, `Identity`, `Import`, `Kit`, `Material`, `Stock`, `Surgery`, `Traceability`, `Validation`):
 
 ```mermaid
 flowchart LR
-    UI["Web UI (Blade + Tailwind + Alpine.js)"] --> Auth["Auth / Sanctum / RBAC / Tenant Scope"]
+    UI["Web UI (Blade + Tailwind + Alpine.js + PT/EN + Dark Mode)"] --> Auth["Auth / Sanctum / RBAC / Tenant Scope"]
     API["REST API (/api/*)"] --> Auth
-    Auth --> CaseMod["Surgery & Authorization (Versioned)"]
-    Auth --> TraceMod["Traceability (Ledger + Projections + Idempotency)"]
+    Auth --> CaseMod["Surgery, Kits & Authorization (Versioned)"]
+    Auth --> TraceMod["Traceability (Ledger + Projections + Explorer)"]
     Auth --> EvidMod["Evidence & Security Audit (SHA-256 + Hash Chain)"]
     Auth --> BillMod["Billing Observations (BCMath + Currency)"]
-    CaseMod --> Engine["Deterministic Audit Engine (AUD-001..010)"]
+    Auth --> ImpMod["CSV Staging Import (Preview + Idempotent Commit)"]
+    CaseMod --> Engine["Deterministic Audit Engine (AUD-001..010) & Findings Review"]
     TraceMod --> Engine
     EvidMod --> Engine
     BillMod --> Engine
+    ImpMod --> TraceMod
+    ImpMod --> BillMod
+    Engine --> Export["Metrics Dashboard & Safe CSV Export"]
     CaseMod --> DB[("MySQL 8.0 / SQLite (Tests)")]
     TraceMod --> DB
     EvidMod --> DB
     BillMod --> DB
+    ImpMod --> DB
     Engine --> DB
     EvidMod --> PrivDisk["Private Local Storage"]
     DB --> Redis["Redis 7 (Queues + Cache + Sessions)"]
@@ -228,17 +233,22 @@ erDiagram
     SURGERY ||--o{ AUDIT_RUN : "evaluated by"
     AUDIT_RUN ||--o{ FINDING_OCCURRENCE : produces
     FINDING ||--o{ FINDING_OCCURRENCE : groups
+    FINDING ||--o{ FINDING_RESOLUTION : "reviewed via"
+    FINDING_RESOLUTION ||--o{ REVIEW_DECISION : "decided by"
+    TENANT ||--o{ IMPORT_BATCH : stages
+    IMPORT_BATCH ||--o{ SOURCE_RECORD : validates
 ```
 
 - **Catalog & Stock (`ProductTemplate`, `StockItem`, `KitTemplate`, `SurgeryKit`)**: defines available catalog items, physical shelf stock, and surgical kit checklists by criticality (`essencial`, `sobressalente`, `condicional`).
 - **Custody Ledger (`Organization`, `Location`, `DeviceLot`, `SerializedUnit`, `CustodyEvent`, `MovementLine`, `BalanceProjection`, `IdempotencyRecord`)**: tracks exact movement history and derived bucket balances.
-- **Case Governance (`Surgery`, `Authorization`, `BillingObservation`, `EvidenceObject`, `AuditRun`, `Finding`, `FindingOccurrence`)**: ties documents, evidence, and deterministic audit results to each surgical procedure.
+- **Case Governance & Audit (`Surgery`, `Authorization`, `BillingObservation`, `EvidenceObject`, `AuditRun`, `Finding`, `FindingOccurrence`, `FindingResolution`, `ReviewDecision`)**: ties documents, evidence, deterministic audit results, and segregated human review decisions to each surgical procedure.
+- **Staged Ingestion (`ImportBatch`, `SourceRecord`)**: isolates external CSV uploads in private staging with row-level validation before idempotent commit.
 
 ---
 
 ## 12. Demonstration Scenario
 
-The integrated validation suite ([`DeterministicAuditEngineIntegratedTest.php`](tests/Feature/DeterministicAuditEngineIntegratedTest.php)) executes the complete synthetic scenario (`OT-DEMO-001`, pseudonymized patient `P-DEMO-001`, currency `BRL`, expiry `2030-01-01`):
+The official acceptance seeder ([`AcceptanceDemoSeeder.php`](database/seeders/AcceptanceDemoSeeder.php)) and end-to-end validation suites ([`DeterministicAuditEngineIntegratedTest.php`](tests/Feature/DeterministicAuditEngineIntegratedTest.php), [`AcceptanceDemoE2ETest.php`](tests/Feature/AcceptanceDemoE2ETest.php)) execute the complete synthetic scenario (`OT-DEMO-001`, pseudonymized patient `P-DEMO-001`, currency `BRL`, expiry `2030-01-01`):
 
 | Step | `PLATE` (Lot `P001`, BRL 1,200.00) | `SCREW` (Lot `S001`, BRL 350.00) | Operational Result |
 |---|---:|---:|---|
@@ -267,6 +277,12 @@ docker compose up -d --build
 
 Access the web application at `http://localhost:8000` (WebSockets at `ws://localhost:8080`).
 
+To additionally seed the official idempotent acceptance demo scenario (`OT-DEMO-001` with Tenant A/B, custody ledger, authorization v1, evidence SHA-256, billing v1, and Audit Run 1):
+
+```bash
+docker compose exec app php artisan db:seed --class=AcceptanceDemoSeeder
+```
+
 **Synthetic local demo accounts** (created by seeders):
 - Admin: `admin@demo.com` / `password`
 - Instrumentator: `instrumentador@demo.com` / `password`
@@ -293,7 +309,7 @@ To prevent accidental wipes of the development database (`ortotraceability`), [`
 ```bash
 php artisan test
 ```
-*Latest verified result*: **87 passed (427 assertions), 0 failed, 1 skipped** (`AT-05` requires MySQL).
+*Latest verified result*: **88 passed (449 assertions), 0 failed, 1 skipped** (`AT-05` requires MySQL).
 
 ### Full Suite Including Real Concurrency (`AT-05`) on Dedicated MySQL 8.0
 Start the isolated `mysql_test` container (`tmpfs`, no access to development data) and run PHPUnit with `phpunit.mysql.xml`:
@@ -302,13 +318,13 @@ Start the isolated `mysql_test` container (`tmpfs`, no access to development dat
 docker compose up -d --wait mysql_test
 php vendor/phpunit/phpunit/phpunit -c phpunit.mysql.xml
 ```
-*Latest verified result*: **88 tests, 437 assertions, 0 failures, 0 skipped**.
+*Latest verified result*: **89 tests, 459 assertions, 0 failures, 0 skipped**.
 
 ---
 
 ## 15. Project Status and Roadmap
 
-Detailed execution tracking is maintained in [`docs/ortotraceability/execution/STATUS.md`](docs/ortotraceability/execution/STATUS.md) and [`docs/ortotraceability/execution/GAP-MATRIX.md`](docs/ortotraceability/execution/GAP-MATRIX.md).
+Detailed execution logs and gap matrices are maintained in local workspace documentation (excluded from public commits via `.gitignore`). The summary below reflects the verified repository state:
 
 ### Phase P0 — Local Demonstrable MVP
 - [x] `P0-00` — Repository audit, baseline, and gap matrix (**Gate G0**)

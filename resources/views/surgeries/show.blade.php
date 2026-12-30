@@ -498,7 +498,7 @@
                     @csrf
                     <div class="md:col-span-3 flex flex-col gap-1">
                         <label class="text-[10px] font-bold uppercase text-text-secondary">Código Produto (Opcional)</label>
-                        <input type="text" name="codigo_produto" list="catalog-codes" placeholder="Ex: 01.26.54MB" class="bg-white border border-border rounded-lg px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-primary">
+                        <input type="text" name="codigo_produto" list="catalog-codes" placeholder="Ex: DEMO-CUP-54" class="bg-white border border-border rounded-lg px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-primary">
                         <datalist id="catalog-codes">
                             @foreach($catalog_products as $cp)
                                 <option value="{{ $cp->codigo }}">{{ $cp->nome }}</option>
@@ -507,7 +507,7 @@
                     </div>
                     <div class="md:col-span-5 flex flex-col gap-1">
                         <label class="text-[10px] font-bold uppercase text-text-secondary">Descrição do Material Autorizado</label>
-                        <input type="text" name="descricao_produto" required placeholder="Ex: Componente Acetabular 54mm Medacta" class="bg-white border border-border rounded-lg px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-primary">
+                        <input type="text" name="descricao_produto" required placeholder="Ex: Componente Acetabular 54mm OrtoFicta" class="bg-white border border-border rounded-lg px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-primary">
                     </div>
                     <div class="md:col-span-2 flex flex-col gap-1">
                         <label class="text-[10px] font-bold uppercase text-text-secondary">Qtd. Autorizada</label>

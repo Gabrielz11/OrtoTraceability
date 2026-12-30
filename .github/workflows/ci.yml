@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push:
+    branches: [main, 'evolucao/**']
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    name: Build do front-end
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vite-build
+          path: public/build
+          include-hidden-files: true
+          retention-days: 1
+
+  tests:
+    name: Testes (${{ matrix.suite }})
+    needs: frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: SQLite
+            command: php artisan test
+          - suite: MySQL 8.0
+            command: php vendor/phpunit/phpunit/phpunit -c phpunit.mysql.xml
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: bcmath, intl, mbstring, pcntl, posix, pdo_mysql, pdo_sqlite
+          coverage: none
+          tools: composer:v2
+      - run: composer validate
+      - run: composer install --prefer-dist --no-interaction --no-progress
+      - uses: actions/download-artifact@v4
+        with:
+          name: vite-build
+          path: public/build
+      - name: Preparar ambiente
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+      # Mesma instancia descartavel usada localmente (porta 3307, tmpfs).
+      - name: Subir MySQL de teste
+        if: matrix.suite == 'MySQL 8.0'
+        run: docker compose up -d --wait mysql_test
+      - name: Rodar a suite
+        run: ${{ matrix.command }}

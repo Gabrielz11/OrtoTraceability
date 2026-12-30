@@ -14,13 +14,13 @@
         <div class="grid grid-cols-2 gap-4">
             <div class="col-span-2 flex flex-col gap-1">
                 <label class="text-sm font-bold text-text-secondary">Nome do Template</label>
-                <input type="text" name="nome" value="{{ old('nome') }}" required placeholder="Ex: Kit Prótese Quadril Medacta — Implantes"
+                <input type="text" name="nome" value="{{ old('nome') }}" required placeholder="Ex: Kit Prótese Quadril OrtoFicta — Implantes"
                     class="w-full bg-surface border border-border rounded-xl px-4 py-2.5 text-sm focus:ring-2 focus:ring-primary/30 outline-none">
                 @error('nome') <p class="text-xs text-danger">{{ $message }}</p> @enderror
             </div>
             <div class="flex flex-col gap-1">
                 <label class="text-sm font-bold text-text-secondary">Fabricante</label>
-                <input type="text" name="fabricante" value="{{ old('fabricante') }}" required placeholder="Ex: Medacta"
+                <input type="text" name="fabricante" value="{{ old('fabricante') }}" required placeholder="Ex: OrtoFicta"
                     class="w-full bg-surface border border-border rounded-xl px-4 py-2.5 text-sm focus:ring-2 focus:ring-primary/30 outline-none">
                 @error('fabricante') <p class="text-xs text-danger">{{ $message }}</p> @enderror
             </div>

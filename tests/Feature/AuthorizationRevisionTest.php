@@ -28,7 +28,7 @@ class AuthorizationRevisionTest extends TestCase
 
         $this->surgery = Surgery::factory()->create([
             'procedimento' => 'Artroplastia Total de Quadril',
-            'plano_saude'  => 'Unimed',
+            'plano_saude'  => 'Operadora Demo',
             'status'       => 'agendada',
         ]);
 
@@ -44,7 +44,7 @@ class AuthorizationRevisionTest extends TestCase
         $t2 = Carbon::parse('2026-12-15 14:00:00', 'UTC');
 
         $v1 = $this->service->store($this->surgery, [
-            'plano_saude'        => 'Unimed',
+            'plano_saude'        => 'Operadora Demo',
             'codigo_autorizacao' => 'GUIA-V1',
             'status'             => 'recebida',
         ], [
@@ -105,7 +105,7 @@ class AuthorizationRevisionTest extends TestCase
 
         // Autorização confirmada mas marcada como incompleta -> UNKNOWN
         $partial = $this->service->store($this->surgery, [
-            'plano_saude' => 'Unimed',
+            'plano_saude' => 'Operadora Demo',
             'status'      => 'parcial',
         ]);
         $this->service->confirm($partial, 'incomplete');

@@ -74,7 +74,7 @@ class TenantIsolationTest extends TestCase
         $productA = ProductTemplate::create([
             'codigo'     => 'ONLY-TENANT-A',
             'nome'       => 'Produto Exclusivo Tenant A',
-            'fabricante' => 'Medacta',
+            'fabricante' => 'OrtoFicta',
             'tipo'       => 'implante_esteril',
             'categoria'  => 'protese_quadril',
         ]);
@@ -141,7 +141,7 @@ class TenantIsolationTest extends TestCase
             'paciente'     => 'Paciente Tenant B',
             'data_hora'    => now()->addDays(2)->format('Y-m-d\TH:i'),
             'hospital'     => 'Hospital B',
-            'plano_saude'  => 'Unimed',
+            'plano_saude'  => 'Operadora Demo',
             'medico'       => 'Dr. B',
             'status'       => 'agendada',
         ])->assertRedirect();

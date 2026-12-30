@@ -39,7 +39,7 @@ class MaterialLifecycleTest extends TestCase
             'nome'      => 'Placa Titânio',
             'lote'      => 'L001',
             'validade'  => now()->addMonths(12)->toDateString(),
-            'fabricante' => 'Medtronic',
+            'fabricante' => 'MedFicta',
             'status'    => 'em_estoque',
         ]);
 
@@ -53,7 +53,7 @@ class MaterialLifecycleTest extends TestCase
             'nome'       => 'Parafuso Cortical',
             'lote'       => 'L002',
             'validade'   => now()->addMonths(12)->toDateString(),
-            'fabricante' => 'Stryker',
+            'fabricante' => 'CirurFicta',
             'status'     => 'em_estoque',
         ]);
 
@@ -71,7 +71,7 @@ class MaterialLifecycleTest extends TestCase
             'nome'       => 'Haste Femoral',
             'lote'       => 'L003',
             'validade'   => now()->addMonths(12)->toDateString(),
-            'fabricante' => 'Zimmer',
+            'fabricante' => 'OsteoFicta',
             'status'     => 'em_estoque',
         ]);
 

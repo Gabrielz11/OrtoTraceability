@@ -7,9 +7,11 @@
             <h1 class="text-3xl font-bold text-text-primary">Gestão de Cirurgias</h1>
             <p class="text-text-secondary mt-1">Acompanhamento de procedimentos e uso de materiais.</p>
         </div>
+        @if(in_array(auth()->user()->role ?? '', ['admin', 'instrumentator']))
         <a href="{{ route('surgeries.create') }}" class="px-5 py-2.5 bg-primary text-white rounded-2xl font-semibold shadow-sm hover:shadow-md transition">
             + Agendar Cirurgia
         </a>
+        @endif
     </div>
 
     <!-- Filters -->
@@ -75,7 +77,7 @@
                     </div>
                     <span class="text-xs text-text-secondary">Materiais</span>
                 </div>
-                <a href="{{ route('surgeries.show', $surgery) }}" class="px-4 py-2 bg-primary/5 text-primary text-sm font-bold rounded-xl group-hover:bg-primary group-hover:text-white transition">Gerenciar</a>
+                <a href="{{ route('surgeries.show', $surgery) }}" class="px-4 py-2 bg-primary/5 text-primary text-sm font-bold rounded-xl group-hover:bg-primary group-hover:text-white transition">{{ in_array(auth()->user()->role ?? '', ['admin', 'instrumentator']) ? 'Gerenciar' : 'Ver' }}</a>
             </div>
         </div>
         @empty

@@ -52,6 +52,10 @@
             "Composer\\Config::disableProcessTimeout",
             "npx concurrently -c \"#93c5fd,#c4b5fd,#fdba74,#fb7185\" \"php artisan serve\" \"php artisan queue:listen --tries=1\" \"npm run dev\" \"php artisan reverb:start\" --names \"server,queue,vite,reverb\""
         ],
+        "demo:reset": [
+            "Composer\\Config::disableProcessTimeout",
+            "@php artisan demo:reset"
+        ],
         "test": [
             "@php artisan config:clear --ansi",
             "@php artisan test"

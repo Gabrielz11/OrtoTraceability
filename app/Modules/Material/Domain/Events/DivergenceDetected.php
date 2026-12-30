@@ -28,9 +28,16 @@ class DivergenceDetected implements ShouldBroadcast
 
     public function broadcastOn(): array
     {
+        // A fila não tem usuário autenticado: o tenant vem do material.
+        $tenantId = Material::withoutGlobalScopes()->whereKey($this->materialId)->value('tenant_id');
+
+        if ($tenantId === null) {
+            return [];
+        }
+
         return [
-            new PrivateChannel('audit'),
-            new PrivateChannel('operations'),
+            new PrivateChannel("tenant.{$tenantId}.audit"),
+            new PrivateChannel("tenant.{$tenantId}.operations"),
         ];
     }
 

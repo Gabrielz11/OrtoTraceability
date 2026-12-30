@@ -3,6 +3,7 @@
 namespace App\Traits;
 
 use App\Modules\Identity\Domain\Models\Tenant;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -16,13 +17,26 @@ trait BelongsToTenant
     public static function bootBelongsToTenant(): void
     {
         static::addGlobalScope('tenant', function (Builder $builder) {
-            if (auth()->hasUser() && auth()->user()->tenant_id !== null) {
-                $builder->where($builder->getModel()->getTable() . '.tenant_id', auth()->user()->tenant_id);
+            // CLI e filas não têm usuário autenticado e não são filtrados.
+            if (!auth()->hasUser()) {
+                return;
             }
+
+            if (auth()->user()->tenant_id === null) {
+                $builder->whereRaw('1 = 0');
+
+                return;
+            }
+
+            $builder->where($builder->getModel()->getTable() . '.tenant_id', auth()->user()->tenant_id);
         });
 
         static::creating(function ($model) {
-            if (auth()->hasUser() && auth()->user()->tenant_id !== null) {
+            if (auth()->hasUser()) {
+                if (auth()->user()->tenant_id === null) {
+                    throw new AuthorizationException('Usuário sem tenant não pode criar registros.');
+                }
+
                 // Always enforce authenticated tenant (BR-001)
                 $model->tenant_id = auth()->user()->tenant_id;
             } elseif (empty($model->tenant_id)) {

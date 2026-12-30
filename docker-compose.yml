@@ -1,10 +1,18 @@
 name: ortotraceability
 
+# Compartilhado pelos três serviços que constroem a mesma imagem.
+x-frontend-args: &frontend-args
+    VITE_REVERB_APP_KEY: ${REVERB_APP_KEY:-3dmuetrgqwx7aioijt0i}
+    VITE_REVERB_HOST: localhost
+    VITE_REVERB_PORT: 8080
+    VITE_REVERB_SCHEME: http
+
 services:
     app:
         build:
             context: .
             dockerfile: Dockerfile
+            args: *frontend-args
         container_name: ortotraceability-app
         restart: unless-stopped
         ports:
@@ -46,6 +54,7 @@ services:
         build:
             context: .
             dockerfile: Dockerfile
+            args: *frontend-args
         container_name: ortotraceability-queue
         restart: unless-stopped
         environment:
@@ -85,6 +94,7 @@ services:
         build:
             context: .
             dockerfile: Dockerfile
+            args: *frontend-args
         container_name: ortotraceability-reverb
         restart: unless-stopped
         ports:

@@ -33,11 +33,13 @@ class MaterialItem extends Model
 
     public function isExpired()
     {
-        return $this->validade->isPast();
+        return $this->validade !== null && $this->validade->isPast();
     }
 
     public function isNearExpiry($days = 30)
     {
-        return $this->validade->diffInDays(now()) <= $days && !$this->isExpired();
+        return $this->validade !== null
+            && $this->validade->diffInDays(now()) <= $days
+            && !$this->isExpired();
     }
 }

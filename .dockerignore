@@ -12,4 +12,8 @@ storage/framework/views/*
 storage/logs/*
 .phpunit.result.cache
 app.zip
-
+tests/Browser/.tmp
+test-results
+playwright-report
+public/build
+public/hot

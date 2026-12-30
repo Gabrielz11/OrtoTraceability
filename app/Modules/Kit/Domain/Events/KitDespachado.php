@@ -2,6 +2,7 @@
 
 namespace App\Modules\Kit\Domain\Events;
 
+use App\Modules\Kit\Domain\Models\SurgeryKit;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
 use Illuminate\Foundation\Events\Dispatchable;
@@ -26,7 +27,10 @@ class KitDespachado implements ShouldBroadcast
 
     public function broadcastOn(): array
     {
-        return [new PrivateChannel('operations')];
+        // A fila não tem usuário autenticado: o tenant vem do kit.
+        $tenantId = SurgeryKit::withoutGlobalScopes()->whereKey($this->surgeryKitId)->value('tenant_id');
+
+        return $tenantId === null ? [] : [new PrivateChannel("tenant.{$tenantId}.operations")];
     }
 
     public function broadcastWith(): array

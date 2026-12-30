@@ -79,11 +79,12 @@ class MaterialController extends Controller
 
     public function update(Request $request, Material $material)
     {
+        // Quem nasceu sem lote ou validade pode continuar sem; quem tem não pode apagar.
         $validated = $request->validate([
             'nome' => 'required|string|max:255',
-            'lote' => 'required|string',
+            'lote' => ($material->lote ? 'required' : 'nullable') . '|string',
             'numero_serie' => 'nullable|string|unique:material_items,numero_serie,' . $material->id,
-            'validade' => 'required|date',
+            'validade' => ($material->validade ? 'required' : 'nullable') . '|date',
             'fabricante' => 'required|string',
             'status' => 'required|in:em_estoque,reservado,implantado_usado,descartado,devolvido_ao_fornecedor',
             'observacoes' => 'nullable|string',

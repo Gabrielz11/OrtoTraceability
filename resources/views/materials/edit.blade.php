@@ -21,8 +21,8 @@
 
         <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div class="flex flex-col gap-2">
-                <label class="text-sm font-bold text-text-secondary">Lote (Obrigatório)</label>
-                <input type="text" name="lote" value="{{ old('lote', $material->lote) }}" required placeholder="Ex: AX12-50" class="w-full bg-surface border border-border rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-primary outline-none">
+                <label class="text-sm font-bold text-text-secondary">Lote{{ $material->lote ? ' (Obrigatório)' : ' (não informado)' }}</label>
+                <input type="text" name="lote" value="{{ old('lote', $material->lote) }}" @required($material->lote) placeholder="Ex: AX12-50" class="w-full bg-surface border border-border rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-primary outline-none">
                 @error('lote') <p class="text-xs text-danger font-bold mt-1">{{ $message }}</p> @enderror
             </div>
             <div class="flex flex-col gap-2">
@@ -32,7 +32,7 @@
             </div>
             <div class="flex flex-col gap-2">
                 <label class="text-sm font-bold text-text-secondary">Data de Validade</label>
-                <input type="date" name="validade" value="{{ old('validade', $material->validade->format('Y-m-d')) }}" required class="w-full bg-surface border border-border rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-primary outline-none">
+                <input type="date" name="validade" value="{{ old('validade', $material->validade?->format('Y-m-d')) }}" @required($material->validade) class="w-full bg-surface border border-border rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-primary outline-none">
                 @error('validade') <p class="text-xs text-danger font-bold mt-1">{{ $message }}</p> @enderror
             </div>
             <div class="flex flex-col gap-2">

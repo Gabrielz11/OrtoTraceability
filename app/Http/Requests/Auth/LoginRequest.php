@@ -49,6 +49,15 @@ class LoginRequest extends FormRequest
             ]);
         }
 
+        if (Auth::user()->tenant_id === null) {
+            Auth::logout();
+            RateLimiter::hit($this->throttleKey());
+
+            throw ValidationException::withMessages([
+                'email' => 'Sua conta não está vinculada a uma organização. Contate o administrador.',
+            ]);
+        }
+
         RateLimiter::clear($this->throttleKey());
     }
 

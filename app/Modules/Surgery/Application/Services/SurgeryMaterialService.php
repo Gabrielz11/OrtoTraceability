@@ -90,19 +90,28 @@ class SurgeryMaterialService
         $stockItem->loadMissing('productTemplate');
         $product = $stockItem->productTemplate;
 
+        if ($product?->tipo === 'implante_esteril' && $stockItem->validade === null) {
+            throw new DomainException('Implante sem data de validade não pode ser vinculado à cirurgia.');
+        }
+
+        if ($product?->requer_lote && blank($stockItem->lote)) {
+            throw new DomainException('Item sem lote não pode ser vinculado à cirurgia.');
+        }
+
         $dentroAutorizacao = $this->checkAuthorizationCoverage($surgery, $product?->codigo, $product?->nome);
 
         $material = DB::transaction(function () use ($surgery, $stockItem, $product, $dentroAutorizacao) {
             $material = Material::create([
                 'nome'         => $product?->nome ?? ('Item #' . $stockItem->id),
-                'lote'         => $stockItem->lote ?: ('EST-' . $stockItem->id),
+                'lote'         => $stockItem->lote,
                 'numero_serie' => null,
-                'validade'     => $stockItem->validade ?? now()->addYears(2),
+                'validade'     => $stockItem->validade,
                 'fabricante'   => $product?->fabricante ?? 'Não informado',
                 'status'       => 'reservado',
                 'observacoes'  => trim(implode(' | ', array_filter([
                     $product?->codigo ? 'Cód: ' . $product->codigo : null,
                     $stockItem->tamanho ? 'Tam: ' . $stockItem->tamanho : null,
+                    $stockItem->numero_serie ? 'Série: ' . $stockItem->numero_serie : null,
                     'Origem: Estoque #' . $stockItem->id,
                 ]))),
             ]);

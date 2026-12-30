@@ -180,7 +180,11 @@
                         <td class="px-6 py-4">
                             <p class="font-bold text-text-primary">{{ $material->nome ?? 'Sem nome' }}</p>
                             <p class="text-[11px] text-text-secondary">
-                                <a href="{{ route('materials.show', $material) }}" class="hover:underline text-primary">Lote: {{ $material->lote }}</a>
+                                @if($canOperate)
+                                    <a href="{{ route('materials.show', $material) }}" class="hover:underline text-primary">{{ $material->lote ? 'Lote: '.$material->lote : 'Sem lote informado' }}</a>
+                                @else
+                                    {{ $material->lote ? 'Lote: '.$material->lote : 'Sem lote informado' }}
+                                @endif
                                 • Fab: {{ $material->fabricante }}
                                 @if($material->numero_serie) • SN: {{ $material->numero_serie }} @endif
                             </p>
@@ -354,7 +358,7 @@
                         x-data="{ status: '{{ $kit->status }}' }"
                         x-init="
                             if (typeof Echo !== 'undefined') {
-                                Echo.private('operations')
+                                Echo.private('tenant.{{ $surgery->tenant_id }}.operations')
                                     .listen('.kit.despachado', (e) => {
                                         if (e.surgery_kit_id === {{ $kit->id }}) {
                                             status = 'despachado';

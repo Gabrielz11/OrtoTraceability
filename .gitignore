@@ -45,3 +45,8 @@ Thumbs.db
 # Local tooling and archives
 /.claude
 *.zip
+
+# Teste em navegador (Playwright)
+/tests/Browser/.tmp
+/test-results
+/playwright-report

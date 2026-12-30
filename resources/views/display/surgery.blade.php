@@ -126,6 +126,11 @@
                 
                 init() {
                     console.log('--- Display initialized for Surgery #' + surgeryId + ' ---');
+                    // Sem a chave do Reverb não há tempo real: a lista carregada continua visível.
+                    if (!window.Echo) {
+                        return;
+                    }
+
                     console.log('Connecting to channel: surgery.' + surgeryId);
                     
                     // Connect to the Public Channel surgery.{id}

@@ -52,31 +52,31 @@ class AcceptanceDemoSeeder extends Seeder
         );
 
         $adminA = User::firstOrCreate(
-            ['email' => 'demo.admin.a@ortotraceability.local'],
+            ['email' => 'admin@demo.com'],
             [
                 'tenant_id' => $tenantA->id,
                 'name'      => 'Admin Demo A',
-                'password'  => Hash::make('DemoPass#2026'),
+                'password'  => Hash::make('password'),
                 'role'      => 'admin',
             ]
         );
 
         User::firstOrCreate(
-            ['email' => 'demo.auditor.a@ortotraceability.local'],
+            ['email' => 'auditor@demo.com'],
             [
                 'tenant_id' => $tenantA->id,
                 'name'      => 'Auditor Demo A',
-                'password'  => Hash::make('DemoPass#2026'),
+                'password'  => Hash::make('password'),
                 'role'      => 'auditor',
             ]
         );
 
         User::firstOrCreate(
-            ['email' => 'demo.instrumentator.a@ortotraceability.local'],
+            ['email' => 'instrumentador@demo.com'],
             [
                 'tenant_id' => $tenantA->id,
                 'name'      => 'Instrumentador Demo A',
-                'password'  => Hash::make('DemoPass#2026'),
+                'password'  => Hash::make('password'),
                 'role'      => 'instrumentator',
             ]
         );
@@ -240,11 +240,11 @@ class AcceptanceDemoSeeder extends Seeder
         );
 
         $adminB = User::firstOrCreate(
-            ['email' => 'demo.admin.b@ortotraceability.local'],
+            ['email' => 'admin.b@demo.com'],
             [
                 'tenant_id' => $tenantB->id,
                 'name'      => 'Admin Demo B',
-                'password'  => Hash::make('DemoPass#2026'),
+                'password'  => Hash::make('password'),
                 'role'      => 'admin',
             ]
         );

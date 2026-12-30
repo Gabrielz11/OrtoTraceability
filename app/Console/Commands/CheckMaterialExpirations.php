@@ -29,6 +29,7 @@ class CheckMaterialExpirations extends Command
 
             $materials = Material::forTenant($tenant->id)
                 ->whereNotIn('status', self::TERMINAL_STATUSES)
+                ->whereNotNull('validade') // sem validade não é vencido nem próximo
                 ->where('validade', '<=', $cutoff)
                 ->get();
 
@@ -38,7 +39,7 @@ class CheckMaterialExpirations extends Command
             foreach ($materials as $material) {
                 if ($material->isExpired()) {
                     $expired++;
-                    $this->warn("[Tenant {$tenant->slug}] VENCIDO: [{$material->lote}] {$material->nome}");
+                    $this->warn("[Tenant {$tenant->slug}] VENCIDO: [{$this->lote($material)}] {$material->nome}");
 
                     Event::dispatch(new MaterialDiscarded(
                         materialId: $material->id,
@@ -50,7 +51,7 @@ class CheckMaterialExpirations extends Command
                 } else {
                     $nearExpiry++;
                     $daysLeft = now()->diffInDays($material->validade);
-                    $this->info("[Tenant {$tenant->slug}] ALERTA: [{$material->lote}] {$material->nome} — vence em {$daysLeft} dia(s)");
+                    $this->info("[Tenant {$tenant->slug}] ALERTA: [{$this->lote($material)}] {$material->nome} — vence em {$daysLeft} dia(s)");
 
                     if ($systemActorId !== null) {
                         MaterialLifecycleEvent::create([
@@ -93,5 +94,10 @@ class CheckMaterialExpirations extends Command
         $this->line("Verificação concluída: {$totalExpired} vencido(s), {$totalNearExpiry} próximo(s) ao vencimento.");
 
         return self::SUCCESS;
+    }
+
+    private function lote(Material $material): string
+    {
+        return $material->lote ?: 'sem lote';
     }
 }

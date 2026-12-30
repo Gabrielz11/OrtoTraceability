@@ -277,16 +277,22 @@ docker compose up -d --build
 
 Access the web application at `http://localhost:8000` (WebSockets at `ws://localhost:8080`).
 
-To additionally seed the official idempotent acceptance demo scenario (`OT-DEMO-001` with Tenant A/B, custody ledger, authorization v1, evidence SHA-256, billing v1, and Audit Run 1):
+The first start seeds the demo data, including the official acceptance scenario (`OT-DEMO-001`: custody ledger, authorization v1, evidence SHA-256, billing v1 and Audit Run 1) and a second tenant used to check isolation.
+
+**Synthetic local demo accounts** (password `password`; there is no public sign-up):
+
+| Account | Role | Tenant |
+|---|---|---|
+| `admin@demo.com` | Admin | A |
+| `instrumentador@demo.com` | Instrumentator | A |
+| `auditor@demo.com` | Auditor | A |
+| `admin.b@demo.com` | Admin | B |
+
+**Resetting the local demo database.** This erases every record in the database. It only runs with `APP_ENV=local` and asks you to type the database name:
 
 ```bash
-docker compose exec app php artisan db:seed --class=AcceptanceDemoSeeder
+docker compose exec app php artisan demo:reset    # or: composer demo:reset
 ```
-
-**Synthetic local demo accounts** (created by seeders):
-- Admin: `admin@demo.com` / `password`
-- Instrumentator: `instrumentador@demo.com` / `password`
-- Auditor: `auditor@demo.com` / `password`
 
 ### Option 2: Local Host Development
 ```bash
@@ -305,11 +311,13 @@ composer dev
 
 To prevent accidental wipes of the development database (`ortotraceability`), [`tests/TestCase.php`](tests/TestCase.php) enforces a strict runtime guard allowing tests **only** on `sqlite (:memory:)` or the dedicated disposable MySQL test instance (`127.0.0.1:3307`, database `ortotraceability_test`, user `test_runner`).
 
+Pages are rendered with the Vite build, so run `npm run build` once before the suites.
+
 ### Fast Suite (SQLite In-Memory)
 ```bash
 php artisan test
 ```
-*Latest verified result*: **88 passed (449 assertions), 0 failed, 1 skipped** (`AT-05` requires MySQL).
+*Latest verified result*: **102 passed (602 assertions), 0 failed, 1 skipped** (`AT-05` requires MySQL).
 
 ### Full Suite Including Real Concurrency (`AT-05`) on Dedicated MySQL 8.0
 Start the isolated `mysql_test` container (`tmpfs`, no access to development data) and run PHPUnit with `phpunit.mysql.xml`:
@@ -318,7 +326,15 @@ Start the isolated `mysql_test` container (`tmpfs`, no access to development dat
 docker compose up -d --wait mysql_test
 php vendor/phpunit/phpunit/phpunit -c phpunit.mysql.xml
 ```
-*Latest verified result*: **89 tests, 459 assertions, 0 failures, 0 skipped**.
+*Latest verified result*: **103 tests, 612 assertions, 0 failures, 0 skipped**.
+
+### Browser Smoke Test
+Uses its own disposable SQLite database and checks the kiosk and the main layout in Chromium:
+
+```bash
+npx playwright install chromium   # once
+npm run build && npm run test:browser
+```
 
 ---
 

@@ -6,6 +6,17 @@ COPY package*.json ./
 RUN npm install
 
 COPY . .
+
+# O Vite grava estas variáveis no bundle. O host é o que o NAVEGADOR enxerga.
+ARG VITE_REVERB_APP_KEY
+ARG VITE_REVERB_HOST=localhost
+ARG VITE_REVERB_PORT=8080
+ARG VITE_REVERB_SCHEME=http
+ENV VITE_REVERB_APP_KEY=$VITE_REVERB_APP_KEY \
+    VITE_REVERB_HOST=$VITE_REVERB_HOST \
+    VITE_REVERB_PORT=$VITE_REVERB_PORT \
+    VITE_REVERB_SCHEME=$VITE_REVERB_SCHEME
+
 RUN npm run build
 
 # ── Stage 2: Runtime PHP da Aplicação ───────────────────────────

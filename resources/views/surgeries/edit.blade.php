@@ -45,13 +45,13 @@
             </div>
             <div class="flex flex-col gap-2">
                 <label class="text-sm font-bold text-text-secondary">Plano de Saúde / Convênio</label>
-                <input type="text" name="plano_saude" list="insurances-list" value="{{ old('plano_saude', $surgery->plano_saude) }}" required placeholder="Ex: Unimed, Bradesco Saúde, SulAmérica, SUS..." class="w-full bg-surface border border-border rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-primary outline-none">
+                <input type="text" name="plano_saude" list="insurances-list" value="{{ old('plano_saude', $surgery->plano_saude) }}" required placeholder="Ex: Operadora Demo, Saúde Fictícia, Plano Demo Verde, SUS..." class="w-full bg-surface border border-border rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-primary outline-none">
                 <datalist id="insurances-list">
-                    <option value="Unimed">
-                    <option value="Bradesco Saúde">
-                    <option value="SulAmérica">
-                    <option value="Amil">
-                    <option value="Porto Seguro Saúde">
+                    <option value="Operadora Demo">
+                    <option value="Saúde Fictícia">
+                    <option value="Plano Demo Verde">
+                    <option value="Plano Demo Ouro">
+                    <option value="Plano Demo Azul">
                     <option value="SUS">
                     <option value="Particular">
                 </datalist>

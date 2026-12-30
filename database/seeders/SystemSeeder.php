@@ -40,43 +40,43 @@ class SystemSeeder extends Seeder
         // ── Materiais ───────────────────────────────────────────
         $materialsData = [
             // Em estoque — normais (0–7)
-            ['nome' => 'Placa de Titânio 3.5mm',      'lote' => 'L001-25', 'numero_serie' => 'SN-1001', 'validade' => now()->addMonths(18), 'fabricante' => 'Medtronic',         'status' => 'em_estoque'],
-            ['nome' => 'Parafuso Cortical 2.0mm',      'lote' => 'L002-25', 'numero_serie' => 'SN-1002', 'validade' => now()->addMonths(24), 'fabricante' => 'Johnson & Johnson', 'status' => 'em_estoque'],
-            ['nome' => 'Haste Femoral Longa',           'lote' => 'L003-25', 'numero_serie' => 'SN-1003', 'validade' => now()->addMonths(36), 'fabricante' => 'Zimmer Biomet',     'status' => 'em_estoque'],
-            ['nome' => 'Grampo Cirúrgico 40mm',         'lote' => 'L004-25', 'numero_serie' => null,       'validade' => now()->addMonths(12), 'fabricante' => 'Stryker',           'status' => 'em_estoque'],
-            ['nome' => 'Fio de Sutura Aço 2-0',        'lote' => 'L005-25', 'numero_serie' => null,       'validade' => now()->addMonths(30), 'fabricante' => 'Medtronic',         'status' => 'em_estoque'],
-            ['nome' => 'Prótese Joelho Total',          'lote' => 'L006-25', 'numero_serie' => 'SN-1006', 'validade' => now()->addMonths(60), 'fabricante' => 'DePuy Synthes',     'status' => 'em_estoque'],
-            ['nome' => 'Parafuso Pedicular 5.5x45',    'lote' => 'L007-25', 'numero_serie' => 'SN-1007', 'validade' => now()->addMonths(48), 'fabricante' => 'Medtronic',         'status' => 'em_estoque'],
-            ['nome' => 'Cage Intersomático TLIF',       'lote' => 'L008-25', 'numero_serie' => 'SN-1008', 'validade' => now()->addMonths(60), 'fabricante' => 'Globus Medical',    'status' => 'em_estoque'],
+            ['nome' => 'Placa de Titânio 3.5mm',      'lote' => 'L001-25', 'numero_serie' => 'SN-1001', 'validade' => now()->addMonths(18), 'fabricante' => 'MedFicta',          'status' => 'em_estoque'],
+            ['nome' => 'Parafuso Cortical 2.0mm',      'lote' => 'L002-25', 'numero_serie' => 'SN-1002', 'validade' => now()->addMonths(24), 'fabricante' => 'ImplaFicta',        'status' => 'em_estoque'],
+            ['nome' => 'Haste Femoral Longa',           'lote' => 'L003-25', 'numero_serie' => 'SN-1003', 'validade' => now()->addMonths(36), 'fabricante' => 'OsteoFicta',        'status' => 'em_estoque'],
+            ['nome' => 'Grampo Cirúrgico 40mm',         'lote' => 'L004-25', 'numero_serie' => null,       'validade' => now()->addMonths(12), 'fabricante' => 'CirurFicta',        'status' => 'em_estoque'],
+            ['nome' => 'Fio de Sutura Aço 2-0',        'lote' => 'L005-25', 'numero_serie' => null,       'validade' => now()->addMonths(30), 'fabricante' => 'MedFicta',          'status' => 'em_estoque'],
+            ['nome' => 'Prótese Joelho Total',          'lote' => 'L006-25', 'numero_serie' => 'SN-1006', 'validade' => now()->addMonths(60), 'fabricante' => 'ProteFicta',        'status' => 'em_estoque'],
+            ['nome' => 'Parafuso Pedicular 5.5x45',    'lote' => 'L007-25', 'numero_serie' => 'SN-1007', 'validade' => now()->addMonths(48), 'fabricante' => 'MedFicta',          'status' => 'em_estoque'],
+            ['nome' => 'Cage Intersomático TLIF',       'lote' => 'L008-25', 'numero_serie' => 'SN-1008', 'validade' => now()->addMonths(60), 'fabricante' => 'ColunaFicta',       'status' => 'em_estoque'],
             // Em estoque — próximos ao vencimento (8–9)
-            ['nome' => 'Placa Bloqueada 4.5mm',        'lote' => 'L009-24', 'numero_serie' => 'SN-1009', 'validade' => now()->addDays(20),   'fabricante' => 'Synthes',           'status' => 'em_estoque'],
-            ['nome' => 'Agulha de Artroscopia 2.5mm',  'lote' => 'L010-24', 'numero_serie' => null,       'validade' => now()->addDays(10),   'fabricante' => 'Arthrex',           'status' => 'em_estoque'],
+            ['nome' => 'Placa Bloqueada 4.5mm',        'lote' => 'L009-24', 'numero_serie' => 'SN-1009', 'validade' => now()->addDays(20),   'fabricante' => 'TraumaFicta',       'status' => 'em_estoque'],
+            ['nome' => 'Agulha de Artroscopia 2.5mm',  'lote' => 'L010-24', 'numero_serie' => null,       'validade' => now()->addDays(10),   'fabricante' => 'LigaFicta',         'status' => 'em_estoque'],
             // Em estoque — vencido (10)
-            ['nome' => 'Haste Intramedular Antiga',    'lote' => 'LXXX-OLD', 'numero_serie' => 'SN-0001', 'validade' => now()->subMonths(2),  'fabricante' => 'Zimmer Biomet',     'status' => 'em_estoque'],
+            ['nome' => 'Haste Intramedular Antiga',    'lote' => 'LXXX-OLD', 'numero_serie' => 'SN-0001', 'validade' => now()->subMonths(2),  'fabricante' => 'OsteoFicta',        'status' => 'em_estoque'],
             // Reservados (11–18)
-            ['nome' => 'Prótese de Quadril Cimentada', 'lote' => 'L011-25', 'numero_serie' => 'SN-1011', 'validade' => now()->addMonths(24), 'fabricante' => 'Smith+Nephew',      'status' => 'reservado'],
-            ['nome' => 'Parafuso Canulado 7.3mm',      'lote' => 'L012-25', 'numero_serie' => 'SN-1012', 'validade' => now()->addMonths(18), 'fabricante' => 'Stryker',           'status' => 'reservado'],
-            ['nome' => 'Placa Bloqueada Distal Rádio', 'lote' => 'L013-25', 'numero_serie' => 'SN-1013', 'validade' => now()->addMonths(30), 'fabricante' => 'DePuy Synthes',     'status' => 'reservado'],
-            ['nome' => 'Haste Tibial Sólida',          'lote' => 'L014-25', 'numero_serie' => 'SN-1014', 'validade' => now()->addMonths(36), 'fabricante' => 'Medtronic',         'status' => 'reservado'],
-            ['nome' => 'Âncora de Sutura 5mm',         'lote' => 'L015-25', 'numero_serie' => null,       'validade' => now()->addMonths(12), 'fabricante' => 'Arthrex',           'status' => 'reservado'],
-            ['nome' => 'Fixador Externo Modular',      'lote' => 'L016-25', 'numero_serie' => 'SN-1016', 'validade' => now()->addMonths(48), 'fabricante' => 'Synthes',           'status' => 'reservado'],
-            ['nome' => 'Prótese Total de Ombro',       'lote' => 'L017-25', 'numero_serie' => 'SN-1017', 'validade' => now()->addMonths(60), 'fabricante' => 'Zimmer Biomet',     'status' => 'reservado'],
-            ['nome' => 'Parafuso de Interferência',    'lote' => 'L018-25', 'numero_serie' => null,       'validade' => now()->addMonths(24), 'fabricante' => 'Arthrex',           'status' => 'reservado'],
+            ['nome' => 'Prótese de Quadril Cimentada', 'lote' => 'L011-25', 'numero_serie' => 'SN-1011', 'validade' => now()->addMonths(24), 'fabricante' => 'ArtroDemo',         'status' => 'reservado'],
+            ['nome' => 'Parafuso Canulado 7.3mm',      'lote' => 'L012-25', 'numero_serie' => 'SN-1012', 'validade' => now()->addMonths(18), 'fabricante' => 'CirurFicta',        'status' => 'reservado'],
+            ['nome' => 'Placa Bloqueada Distal Rádio', 'lote' => 'L013-25', 'numero_serie' => 'SN-1013', 'validade' => now()->addMonths(30), 'fabricante' => 'ProteFicta',        'status' => 'reservado'],
+            ['nome' => 'Haste Tibial Sólida',          'lote' => 'L014-25', 'numero_serie' => 'SN-1014', 'validade' => now()->addMonths(36), 'fabricante' => 'MedFicta',          'status' => 'reservado'],
+            ['nome' => 'Âncora de Sutura 5mm',         'lote' => 'L015-25', 'numero_serie' => null,       'validade' => now()->addMonths(12), 'fabricante' => 'LigaFicta',         'status' => 'reservado'],
+            ['nome' => 'Fixador Externo Modular',      'lote' => 'L016-25', 'numero_serie' => 'SN-1016', 'validade' => now()->addMonths(48), 'fabricante' => 'TraumaFicta',       'status' => 'reservado'],
+            ['nome' => 'Prótese Total de Ombro',       'lote' => 'L017-25', 'numero_serie' => 'SN-1017', 'validade' => now()->addMonths(60), 'fabricante' => 'OsteoFicta',        'status' => 'reservado'],
+            ['nome' => 'Parafuso de Interferência',    'lote' => 'L018-25', 'numero_serie' => null,       'validade' => now()->addMonths(24), 'fabricante' => 'LigaFicta',         'status' => 'reservado'],
             // Implantados/Usados (18–25)
-            ['nome' => 'Placa Osteossíntese 2.7mm',   'lote' => 'L019-24', 'numero_serie' => 'SN-0019', 'validade' => now()->addMonths(6),  'fabricante' => 'Synthes',           'status' => 'implantado_usado'],
-            ['nome' => 'Parafuso Esponjoso 4.5mm',    'lote' => 'L020-24', 'numero_serie' => 'SN-0020', 'validade' => now()->addMonths(8),  'fabricante' => 'Medtronic',         'status' => 'implantado_usado'],
-            ['nome' => 'Haste Cefalomedular',          'lote' => 'L021-24', 'numero_serie' => 'SN-0021', 'validade' => now()->addMonths(4),  'fabricante' => 'Stryker',           'status' => 'implantado_usado'],
-            ['nome' => 'Prótese Parcial Quadril',     'lote' => 'L022-24', 'numero_serie' => 'SN-0022', 'validade' => now()->addMonths(12), 'fabricante' => 'DePuy Synthes',     'status' => 'implantado_usado'],
-            ['nome' => 'Fixação Vertebral L4-L5',     'lote' => 'L023-24', 'numero_serie' => 'SN-0023', 'validade' => now()->addMonths(24), 'fabricante' => 'Globus Medical',    'status' => 'implantado_usado'],
-            ['nome' => 'Placa de Reconstrução',       'lote' => 'L024-24', 'numero_serie' => 'SN-0024', 'validade' => now()->addMonths(9),  'fabricante' => 'Synthes',           'status' => 'implantado_usado'],
-            ['nome' => 'Prótese Total de Joelho Rev.','lote' => 'L025-24', 'numero_serie' => 'SN-0025', 'validade' => now()->addMonths(18), 'fabricante' => 'Smith+Nephew',      'status' => 'implantado_usado'],
-            ['nome' => 'Parafuso Poliaxial 6.5mm',   'lote' => 'L026-24', 'numero_serie' => 'SN-0026', 'validade' => now()->addMonths(6),  'fabricante' => 'Medtronic',         'status' => 'implantado_usado'],
+            ['nome' => 'Placa Osteossíntese 2.7mm',   'lote' => 'L019-24', 'numero_serie' => 'SN-0019', 'validade' => now()->addMonths(6),  'fabricante' => 'TraumaFicta',       'status' => 'implantado_usado'],
+            ['nome' => 'Parafuso Esponjoso 4.5mm',    'lote' => 'L020-24', 'numero_serie' => 'SN-0020', 'validade' => now()->addMonths(8),  'fabricante' => 'MedFicta',          'status' => 'implantado_usado'],
+            ['nome' => 'Haste Cefalomedular',          'lote' => 'L021-24', 'numero_serie' => 'SN-0021', 'validade' => now()->addMonths(4),  'fabricante' => 'CirurFicta',        'status' => 'implantado_usado'],
+            ['nome' => 'Prótese Parcial Quadril',     'lote' => 'L022-24', 'numero_serie' => 'SN-0022', 'validade' => now()->addMonths(12), 'fabricante' => 'ProteFicta',        'status' => 'implantado_usado'],
+            ['nome' => 'Fixação Vertebral L4-L5',     'lote' => 'L023-24', 'numero_serie' => 'SN-0023', 'validade' => now()->addMonths(24), 'fabricante' => 'ColunaFicta',       'status' => 'implantado_usado'],
+            ['nome' => 'Placa de Reconstrução',       'lote' => 'L024-24', 'numero_serie' => 'SN-0024', 'validade' => now()->addMonths(9),  'fabricante' => 'TraumaFicta',       'status' => 'implantado_usado'],
+            ['nome' => 'Prótese Total de Joelho Rev.','lote' => 'L025-24', 'numero_serie' => 'SN-0025', 'validade' => now()->addMonths(18), 'fabricante' => 'ArtroDemo',         'status' => 'implantado_usado'],
+            ['nome' => 'Parafuso Poliaxial 6.5mm',   'lote' => 'L026-24', 'numero_serie' => 'SN-0026', 'validade' => now()->addMonths(6),  'fabricante' => 'MedFicta',          'status' => 'implantado_usado'],
             // Descartados (26–27)
-            ['nome' => 'Espaçador Articular Temp.',   'lote' => 'LDESC-1', 'numero_serie' => null,       'validade' => now()->subMonths(1),  'fabricante' => 'Biomet',            'status' => 'descartado'],
-            ['nome' => 'Fio Kirchner 2.0mm',          'lote' => 'LDESC-2', 'numero_serie' => null,       'validade' => now()->subDays(5),    'fabricante' => 'Synthes',           'status' => 'descartado'],
+            ['nome' => 'Espaçador Articular Temp.',   'lote' => 'LDESC-1', 'numero_serie' => null,       'validade' => now()->subMonths(1),  'fabricante' => 'OsteoFicta',        'status' => 'descartado'],
+            ['nome' => 'Fio Kirchner 2.0mm',          'lote' => 'LDESC-2', 'numero_serie' => null,       'validade' => now()->subDays(5),    'fabricante' => 'TraumaFicta',       'status' => 'descartado'],
             // Devolvidos (28–29)
-            ['nome' => 'Parafuso Canulado Defeito',   'lote' => 'LDEV-1',  'numero_serie' => 'SN-D001',  'validade' => now()->addMonths(6),  'fabricante' => 'Stryker',           'status' => 'devolvido_ao_fornecedor'],
-            ['nome' => 'Placa Titânio Lote Recall',   'lote' => 'LDEV-2',  'numero_serie' => 'SN-D002',  'validade' => now()->addMonths(12), 'fabricante' => 'Medtronic',         'status' => 'devolvido_ao_fornecedor'],
+            ['nome' => 'Parafuso Canulado Defeito',   'lote' => 'LDEV-1',  'numero_serie' => 'SN-D001',  'validade' => now()->addMonths(6),  'fabricante' => 'CirurFicta',        'status' => 'devolvido_ao_fornecedor'],
+            ['nome' => 'Placa Titânio Lote Recall',   'lote' => 'LDEV-2',  'numero_serie' => 'SN-D002',  'validade' => now()->addMonths(12), 'fabricante' => 'MedFicta',          'status' => 'devolvido_ao_fornecedor'],
         ];
 
         $materials = [];
@@ -89,7 +89,7 @@ class SystemSeeder extends Seeder
 
         $surgeries[] = Surgery::create([
             'data_hora'   => now()->addDays(3),
-            'hospital'    => 'Hospital Santa Luzia',
+            'hospital'    => 'Hospital Fictício Oeste',
             'medico'      => 'Dr. Carlos Mendes',
             'paciente'    => 'Paciente A-001',
             'status'      => 'agendada',
@@ -98,7 +98,7 @@ class SystemSeeder extends Seeder
 
         $surgeries[] = Surgery::create([
             'data_hora'   => now()->addDays(7),
-            'hospital'    => 'Hospital Albert Einstein',
+            'hospital'    => 'Hospital Fictício Norte',
             'medico'      => 'Dra. Fernanda Lopes',
             'paciente'    => 'Paciente B-002',
             'status'      => 'agendada',
@@ -107,7 +107,7 @@ class SystemSeeder extends Seeder
 
         $surgeries[] = Surgery::create([
             'data_hora'   => now()->subDays(10),
-            'hospital'    => 'Hospital das Clínicas',
+            'hospital'    => 'Hospital Fictício Sul',
             'medico'      => 'Dr. Roberto Farias',
             'paciente'    => 'Paciente C-003',
             'status'      => 'realizada',
@@ -116,7 +116,7 @@ class SystemSeeder extends Seeder
 
         $surgeries[] = Surgery::create([
             'data_hora'   => now()->subDays(5),
-            'hospital'    => 'Hospital São Paulo',
+            'hospital'    => 'Hospital Fictício Leste',
             'medico'      => 'Dra. Camila Souza',
             'paciente'    => 'Paciente D-004',
             'status'      => 'realizada',
@@ -125,7 +125,7 @@ class SystemSeeder extends Seeder
 
         $surgeries[] = Surgery::create([
             'data_hora'   => now()->subDays(2),
-            'hospital'    => 'Hospital Santa Luzia',
+            'hospital'    => 'Hospital Fictício Oeste',
             'medico'      => 'Dr. Paulo Lima',
             'paciente'    => 'Paciente E-005',
             'status'      => 'cancelada',
@@ -222,18 +222,18 @@ class SystemSeeder extends Seeder
 
         // ── Catálogo de Produtos ────────────────────────────────
         $productsData = [
-            ['codigo' => 'MED-CUPULA-52',    'nome' => 'Cúpula Acetabular 52mm',      'fabricante' => 'Medacta', 'tipo' => 'implante_esteril', 'categoria' => 'protese_quadril', 'requer_numero_serie' => true],
-            ['codigo' => 'MED-CUPULA-54',    'nome' => 'Cúpula Acetabular 54mm',      'fabricante' => 'Medacta', 'tipo' => 'implante_esteril', 'categoria' => 'protese_quadril', 'requer_numero_serie' => true],
-            ['codigo' => 'MED-CABECA-CER-28','nome' => 'Cabeça Cerâmica 28mm',        'fabricante' => 'Medacta', 'tipo' => 'implante_esteril', 'categoria' => 'protese_quadril', 'requer_numero_serie' => true],
-            ['codigo' => 'MED-CABECA-MET-28','nome' => 'Cabeça Metálica 28mm',        'fabricante' => 'Medacta', 'tipo' => 'implante_esteril', 'categoria' => 'protese_quadril', 'requer_numero_serie' => true],
-            ['codigo' => 'MED-HASTE-12',     'nome' => 'Haste Femoral 12mm',          'fabricante' => 'Medacta', 'tipo' => 'implante_esteril', 'categoria' => 'protese_quadril', 'requer_numero_serie' => true],
-            ['codigo' => 'MED-HASTE-14',     'nome' => 'Haste Femoral 14mm',          'fabricante' => 'Medacta', 'tipo' => 'implante_esteril', 'categoria' => 'protese_quadril', 'requer_numero_serie' => true],
-            ['codigo' => 'MED-INSERT-PE',    'nome' => 'Insert de Polietileno 52mm',  'fabricante' => 'Medacta', 'tipo' => 'implante_esteril', 'categoria' => 'protese_quadril', 'requer_numero_serie' => false],
-            ['codigo' => 'MED-CX-QUADRIL',   'nome' => 'Caixa Cirúrgica Quadril Medacta', 'fabricante' => 'Medacta', 'tipo' => 'instrumental', 'categoria' => 'protese_quadril', 'requer_numero_serie' => false, 'requer_lote' => false],
-            ['codigo' => 'MED-PROVAS-QDL',   'nome' => 'Set de Provas Quadril',       'fabricante' => 'Medacta', 'tipo' => 'instrumental', 'categoria' => 'protese_quadril', 'requer_numero_serie' => false, 'requer_lote' => false],
-            ['codigo' => 'CONS-CIMENTO-SX',  'nome' => 'Cimento Ósseo Simplex 40g',  'fabricante' => 'Stryker', 'tipo' => 'consumivel', 'categoria' => 'consumivel_geral', 'requer_lote' => true],
-            ['codigo' => 'CONS-IOBAN-35',    'nome' => 'Ioban 35×45cm',              'fabricante' => '3M',      'tipo' => 'consumivel', 'categoria' => 'consumivel_geral', 'requer_lote' => false],
-            ['codigo' => 'CONS-CIMENTO-ATB', 'nome' => 'Cimento c/ Antibiótico Palacos R+G', 'fabricante' => 'Heraeus', 'tipo' => 'consumivel', 'categoria' => 'consumivel_geral', 'requer_lote' => true],
+            ['codigo' => 'MED-CUPULA-52',    'nome' => 'Cúpula Acetabular 52mm',      'fabricante' => 'OrtoFicta', 'tipo' => 'implante_esteril', 'categoria' => 'protese_quadril', 'requer_numero_serie' => true],
+            ['codigo' => 'MED-CUPULA-54',    'nome' => 'Cúpula Acetabular 54mm',      'fabricante' => 'OrtoFicta', 'tipo' => 'implante_esteril', 'categoria' => 'protese_quadril', 'requer_numero_serie' => true],
+            ['codigo' => 'MED-CABECA-CER-28','nome' => 'Cabeça Cerâmica 28mm',        'fabricante' => 'OrtoFicta', 'tipo' => 'implante_esteril', 'categoria' => 'protese_quadril', 'requer_numero_serie' => true],
+            ['codigo' => 'MED-CABECA-MET-28','nome' => 'Cabeça Metálica 28mm',        'fabricante' => 'OrtoFicta', 'tipo' => 'implante_esteril', 'categoria' => 'protese_quadril', 'requer_numero_serie' => true],
+            ['codigo' => 'MED-HASTE-12',     'nome' => 'Haste Femoral 12mm',          'fabricante' => 'OrtoFicta', 'tipo' => 'implante_esteril', 'categoria' => 'protese_quadril', 'requer_numero_serie' => true],
+            ['codigo' => 'MED-HASTE-14',     'nome' => 'Haste Femoral 14mm',          'fabricante' => 'OrtoFicta', 'tipo' => 'implante_esteril', 'categoria' => 'protese_quadril', 'requer_numero_serie' => true],
+            ['codigo' => 'MED-INSERT-PE',    'nome' => 'Insert de Polietileno 52mm',  'fabricante' => 'OrtoFicta', 'tipo' => 'implante_esteril', 'categoria' => 'protese_quadril', 'requer_numero_serie' => false],
+            ['codigo' => 'MED-CX-QUADRIL',   'nome' => 'Caixa Cirúrgica Quadril OrtoFicta', 'fabricante' => 'OrtoFicta', 'tipo' => 'instrumental', 'categoria' => 'protese_quadril', 'requer_numero_serie' => false, 'requer_lote' => false],
+            ['codigo' => 'MED-PROVAS-QDL',   'nome' => 'Set de Provas Quadril',       'fabricante' => 'OrtoFicta', 'tipo' => 'instrumental', 'categoria' => 'protese_quadril', 'requer_numero_serie' => false, 'requer_lote' => false],
+            ['codigo' => 'CONS-CIMENTO-STD',  'nome' => 'Cimento Ósseo Demo 40g',  'fabricante' => 'CirurFicta', 'tipo' => 'consumivel', 'categoria' => 'consumivel_geral', 'requer_lote' => true],
+            ['codigo' => 'CONS-CAMPO-35',    'nome' => 'Campo Incisional Demo 35×45cm',              'fabricante' => 'CampoFicta',      'tipo' => 'consumivel', 'categoria' => 'consumivel_geral', 'requer_lote' => false],
+            ['codigo' => 'CONS-CIMENTO-ATB', 'nome' => 'Cimento c/ Antibiótico Demo', 'fabricante' => 'CimentoFicta', 'tipo' => 'consumivel', 'categoria' => 'consumivel_geral', 'requer_lote' => true],
         ];
 
         $catalogProducts = [];
@@ -248,13 +248,13 @@ class SystemSeeder extends Seeder
             ], $pd));
         }
 
-        // ── Template de Kit: Artroplastia Total de Quadril Medacta ──
+        // ── Template de Kit: Artroplastia Total de Quadril OrtoFicta ──
         $kitImplante = KitTemplate::create([
-            'nome'        => 'Kit Prótese Quadril Medacta — Implantes',
-            'fabricante'  => 'Medacta',
+            'nome'        => 'Kit Prótese Quadril OrtoFicta — Implantes',
+            'fabricante'  => 'OrtoFicta',
             'procedimento' => 'Artroplastia Total de Quadril',
             'tipo_kit'    => 'implante',
-            'descricao'   => 'Kit completo de implantes estéreis para ATQ Medacta.',
+            'descricao'   => 'Kit completo de implantes estéreis para ATQ OrtoFicta.',
         ]);
 
         // Cúpula (essencial, 3 tamanhos recomendados)
@@ -270,8 +270,8 @@ class SystemSeeder extends Seeder
         KitTemplateItem::create(['kit_template_id' => $kitImplante->id, 'product_template_id' => $catalogProducts[6]->id, 'quantidade_minima' => 1, 'quantidade_recomendada' => 1, 'criticidade' => 'essencial']);
 
         $kitInstrumental = KitTemplate::create([
-            'nome'        => 'Kit Caixa Cirúrgica Quadril Medacta — Instrumental',
-            'fabricante'  => 'Medacta',
+            'nome'        => 'Kit Caixa Cirúrgica Quadril OrtoFicta — Instrumental',
+            'fabricante'  => 'OrtoFicta',
             'procedimento' => 'Artroplastia Total de Quadril',
             'tipo_kit'    => 'instrumental',
         ]);
@@ -291,7 +291,7 @@ class SystemSeeder extends Seeder
         StockItem::create(['product_template_id' => $catalogProducts[6]->id, 'lote' => 'MED-INS-A',     'numero_serie' => null,            'validade' => now()->addMonths(24), 'tamanho' => '52mm', 'status' => 'em_estoque', 'quantidade' => 2]);
         StockItem::create(['product_template_id' => $catalogProducts[9]->id, 'lote' => 'CIMENTO-LOT-A', 'numero_serie' => null, 'validade' => now()->addDays(15), 'status' => 'em_estoque', 'quantidade' => 3]);
         StockItem::create(['product_template_id' => $catalogProducts[10]->id,'lote' => null,             'numero_serie' => null, 'validade' => null,                'status' => 'em_estoque', 'quantidade' => 10]);
-        StockItem::create(['product_template_id' => $catalogProducts[11]->id,'lote' => 'PAL-LOT-A',     'numero_serie' => null, 'validade' => now()->addMonths(12), 'status' => 'em_estoque', 'quantidade' => 2]);
+        StockItem::create(['product_template_id' => $catalogProducts[11]->id,'lote' => 'CIMENTO-ATB-A',     'numero_serie' => null, 'validade' => now()->addMonths(12), 'status' => 'em_estoque', 'quantidade' => 2]);
         // Caixa instrumental (sem validade, sem lote)
         StockItem::create(['product_template_id' => $catalogProducts[7]->id, 'lote' => null, 'numero_serie' => 'CX-QDL-001', 'validade' => null, 'status' => 'em_estoque', 'quantidade' => 1]);
         StockItem::create(['product_template_id' => $catalogProducts[8]->id, 'lote' => null, 'numero_serie' => 'PROVAS-001',  'validade' => null, 'status' => 'em_estoque', 'quantidade' => 1]);

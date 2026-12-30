@@ -34,7 +34,7 @@ class SurgeryStockAndAuthorizationFlowTest extends TestCase
             'paciente'     => 'Paciente Teste Fluxo',
             'data_hora'    => now()->addDays(2)->format('Y-m-d\TH:i'),
             'hospital'     => 'Hospital São Lucas',
-            'plano_saude'  => 'Unimed',
+            'plano_saude'  => 'Operadora Demo',
             'medico'       => 'Dr. Carlos Mendes',
             'status'       => 'agendada',
             'observacoes'  => 'Kit completo solicitado.',
@@ -43,7 +43,7 @@ class SurgeryStockAndAuthorizationFlowTest extends TestCase
         $response->assertRedirect();
         $this->assertDatabaseHas('surgeries', [
             'procedimento' => 'Cirurgia de Prótese de Quadril',
-            'plano_saude'  => 'Unimed',
+            'plano_saude'  => 'Operadora Demo',
             'paciente'     => 'Paciente Teste Fluxo',
         ]);
     }
@@ -53,13 +53,13 @@ class SurgeryStockAndAuthorizationFlowTest extends TestCase
         $surgery = Surgery::factory()->create([
             'status'       => 'agendada',
             'procedimento' => 'Prótese Total de Quadril',
-            'plano_saude'  => 'Bradesco Saúde',
+            'plano_saude'  => 'Saúde Fictícia',
         ]);
 
         $product = ProductTemplate::create([
             'codigo'     => 'TEST-QUAD-54',
             'nome'       => 'Componente Acetabular 54mm',
-            'fabricante' => 'Medacta',
+            'fabricante' => 'OrtoFicta',
             'tipo'       => 'implante_esteril',
             'categoria'  => 'protese_quadril',
         ]);
@@ -94,12 +94,12 @@ class SurgeryStockAndAuthorizationFlowTest extends TestCase
         $surgery = Surgery::factory()->create([
             'status'       => 'agendada',
             'procedimento' => 'Prótese Total de Quadril',
-            'plano_saude'  => 'SulAmérica',
+            'plano_saude'  => 'Plano Demo Verde',
         ]);
 
         $authorization = Authorization::create([
             'surgery_id'         => $surgery->id,
-            'plano_saude'        => 'SulAmérica',
+            'plano_saude'        => 'Plano Demo Verde',
             'codigo_autorizacao' => 'GUIA-9988',
             'status'             => 'recebida',
         ]);
@@ -115,7 +115,7 @@ class SurgeryStockAndAuthorizationFlowTest extends TestCase
         $extraProduct = ProductTemplate::create([
             'codigo'     => 'EXTRA-ITEM-99',
             'nome'       => 'Âncora de Emergência 3.1mm',
-            'fabricante' => 'ConMed',
+            'fabricante' => 'SuturaFicta',
             'tipo'       => 'implante_esteril',
             'categoria'  => 'trauma',
         ]);

@@ -49,7 +49,9 @@ class RbacAndApiSecurityTest extends TestCase
         $this->actingAs($auditor);
         $this->get(route('audit.index'))->assertOk();
         $this->get(route('divergences.index'))->assertOk();
-        $this->get(route('surgeries.index'))->assertForbidden();
+        $this->get(route('surgeries.index'))->assertOk(); // leitura (Fase 1)
+        $this->get(route('surgeries.create'))->assertForbidden();
+        $this->post(route('surgeries.store'), [])->assertForbidden();
         $this->get(route('stock.index'))->assertForbidden();
     }
 

@@ -16,9 +16,11 @@
                     {{ __('Export Balances CSV') }}
                 </a>
             @endif
+            @if(in_array(auth()->user()->role ?? '', ['admin', 'instrumentator']))
             <a href="{{ route('materials.create') }}" class="px-5 py-2.5 bg-primary text-white rounded-2xl font-bold shadow-sm hover:shadow-md transition">
                 {{ __('New Material') }}
             </a>
+            @endif
         </div>
     </div>
 
@@ -116,7 +118,9 @@
                 <span class="text-3xl font-bold text-orange-600">{{ $kpis['open_divergences'] }}</span>
                 <span class="text-xs text-text-secondary">alertas</span>
             </div>
+            @if(in_array(auth()->user()->role ?? '', ['admin', 'auditor']))
             <a href="{{ route('divergences.index') }}" class="text-[10px] text-orange-600 font-semibold hover:underline">Ver divergências</a>
+            @endif
         </div>
         <div class="bg-white p-6 rounded-2xl border border-border shadow-sm flex flex-col gap-2 border-l-4 border-l-red-600">
             <span class="text-xs font-bold text-text-secondary uppercase">Divergências Críticas</span>
@@ -133,7 +137,9 @@
         <div class="lg:col-span-2 bg-white rounded-2xl border border-border shadow-sm overflow-hidden flex flex-col max-h-[380px]">
             <div class="px-6 py-4 border-b border-border flex items-center justify-between bg-surface shrink-0">
                 <h3 class="font-bold text-text-primary">{{ __('Materials at Risk') }}</h3>
+                @if(in_array(auth()->user()->role ?? '', ['admin', 'instrumentator']))
                 <a href="{{ route('materials.index') }}" class="text-xs text-primary font-bold hover:underline underline-offset-4">{{ __('View all') }}</a>
+                @endif
             </div>
             <div class="overflow-y-auto flex-1">
             <table class="w-full text-left text-sm">
@@ -149,7 +155,11 @@
                     @forelse($near_expiry_items as $item)
                     <tr class="hover:bg-surface-light transition">
                         <td class="px-6 py-4 font-bold text-text-primary">
-                            <a href="{{ route('materials.show', $item) }}" class="hover:underline">{{ $item->nome ?? 'Sem nome' }}</a>
+                            @if(in_array(auth()->user()->role ?? '', ['admin', 'instrumentator']))
+                                <a href="{{ route('materials.show', $item) }}" class="hover:underline">{{ $item->nome ?? 'Sem nome' }}</a>
+                            @else
+                                {{ $item->nome ?? 'Sem nome' }}
+                            @endif
                         </td>
                         <td class="px-6 py-4 text-text-secondary">{{ $item->lote }}</td>
                         <td class="px-6 py-4 {{ $item->isExpired() ? 'text-danger font-bold' : 'text-text-secondary' }}">
@@ -205,9 +215,11 @@
                 <p class="text-center text-text-secondary italic text-xs py-4">Nenhuma atividade recente.</p>
                 @endforelse
             </div>
+            @if(in_array(auth()->user()->role ?? '', ['admin', 'auditor']))
             <a href="{{ route('audit.index') }}" class="mt-auto p-4 text-center text-xs font-bold text-primary hover:bg-surface-light border-t border-border transition">
                 Ver auditoria completa
             </a>
+            @endif
         </div>
     </div>
 

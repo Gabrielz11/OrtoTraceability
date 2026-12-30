@@ -49,7 +49,7 @@ Route::middleware(['auth', 'role:admin,instrumentator'])->group(function () {
     Route::resource('materials', MaterialController::class);
     Route::post('materials/{material}/status', [MaterialController::class, 'changeStatus'])->name('materials.change_status');
 
-    Route::resource('surgeries', SurgeryController::class)->except(['show']);
+    Route::resource('surgeries', SurgeryController::class)->except(['index', 'show']);
     Route::post('surgeries/{surgery}/status', [SurgeryController::class, 'changeStatus'])->name('surgeries.change_status');
     Route::post('surgeries/{surgery}/link', [SurgeryController::class, 'linkMaterial'])->name('surgeries.link');
     Route::post('surgeries/{surgery}/link-stock', [SurgeryController::class, 'linkStockItem'])->name('surgeries.link_stock');
@@ -97,6 +97,7 @@ Route::middleware(['auth', 'role:admin,instrumentator'])->group(function () {
 
 // ── Visualização de Cirurgia + Evidências (Admin + Instrumentador + Auditor) ──
 Route::middleware(['auth', 'role:admin,instrumentator,auditor'])->group(function () {
+    Route::get('surgeries', [SurgeryController::class, 'index'])->name('surgeries.index');
     Route::get('surgeries/{surgery}', [SurgeryController::class, 'show'])->name('surgeries.show');
     Route::post('surgeries/{surgery}/evidence', [SurgeryController::class, 'attachEvidence'])->name('surgeries.evidence.store');
 });

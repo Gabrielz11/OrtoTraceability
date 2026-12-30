@@ -180,7 +180,11 @@
                         <td class="px-6 py-4">
                             <p class="font-bold text-text-primary">{{ $material->nome ?? 'Sem nome' }}</p>
                             <p class="text-[11px] text-text-secondary">
-                                <a href="{{ route('materials.show', $material) }}" class="hover:underline text-primary">Lote: {{ $material->lote }}</a>
+                                @if($canOperate)
+                                    <a href="{{ route('materials.show', $material) }}" class="hover:underline text-primary">Lote: {{ $material->lote }}</a>
+                                @else
+                                    Lote: {{ $material->lote }}
+                                @endif
                                 • Fab: {{ $material->fabricante }}
                                 @if($material->numero_serie) • SN: {{ $material->numero_serie }} @endif
                             </p>

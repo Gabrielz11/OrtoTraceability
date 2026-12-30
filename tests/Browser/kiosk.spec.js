@@ -1,10 +1,12 @@
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { loadEnv } from 'vite';
 
 const fixture = () => JSON.parse(readFileSync('tests/Browser/.tmp/fixture.json', 'utf8'));
 
-// O build é feito antes do teste, com ou sem a chave. A mesma variável diz o que esperar.
-const hasKey = Boolean(process.env.VITE_REVERB_APP_KEY);
+// O build é feito antes do teste, com ou sem a chave. Lê a variável como o Vite lê no build:
+// a do processo tem prioridade sobre a do .env.
+const hasKey = Boolean(loadEnv('production', process.cwd(), 'VITE_').VITE_REVERB_APP_KEY);
 
 function collectErrors(page) {
     const errors = [];

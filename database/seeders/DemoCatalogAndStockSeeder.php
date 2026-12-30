@@ -21,6 +21,21 @@ class DemoCatalogAndStockSeeder extends Seeder
     public const SPORTS_MANUFACTURER = 'SportsMed Demo';
     public const CONSUMABLES_MANUFACTURER = 'Consumíveis Demo';
 
+    /** Saldo mínimo em um único lote para os itens essenciais dos kits demo. */
+    private const KIT_STOCK = [
+        'DMO-HIP-SHELL-52'   => 1,
+        'DMO-HIP-SHELL-56'   => 1,
+        'DMO-HIP-HEAD-CER-M' => 1,
+        'DMO-HIP-STEM-STD-3' => 1,
+        'EJS-KNEE-FEM-T3-R'  => 1,
+        'EJS-KNEE-PAT-33'    => 1,
+        'FTD-PLT-REC-35-6F'  => 1,
+        'SMD-BUTTON-20'      => 1,
+        'FTD-SCR-COR-35-20'  => 4,
+        'FTD-SCR-LCK-35-16'  => 4,
+        'FTD-SCR-LCK-35-24'  => 4,
+    ];
+
     public function run(): void
     {
         $items = array_merge(
@@ -50,7 +65,7 @@ class DemoCatalogAndStockSeeder extends Seeder
             );
 
             // Deterministic synthetic quantity (0–3): some items are intentionally out of stock.
-            $qty = $item['quantidade'] ?? ($index % 4);
+            $qty = self::KIT_STOCK[$item['codigo']] ?? $item['quantidade'] ?? ($index % 4);
             if ($qty <= 0) {
                 continue;
             }

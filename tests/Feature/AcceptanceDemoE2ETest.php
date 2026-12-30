@@ -44,9 +44,9 @@ class AcceptanceDemoE2ETest extends TestCase
         $this->seed(AcceptanceDemoSeeder::class);
 
         $tenantA  = Tenant::where('slug', 'tenant-demo-a')->firstOrFail();
-        $adminA   = User::where('email', 'demo.admin.a@ortotraceability.local')->firstOrFail();
-        $auditorA = User::where('email', 'demo.auditor.a@ortotraceability.local')->firstOrFail();
-        $adminB   = User::where('email', 'demo.admin.b@ortotraceability.local')->firstOrFail();
+        $adminA   = User::where('email', 'admin@demo.com')->firstOrFail();
+        $auditorA = User::where('email', 'auditor@demo.com')->firstOrFail();
+        $adminB   = User::where('email', 'admin.b@demo.com')->firstOrFail();
 
         $this->actingAs($adminA);
 

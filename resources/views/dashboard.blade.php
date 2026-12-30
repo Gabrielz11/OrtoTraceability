@@ -231,7 +231,7 @@
             alerts: [],
             init() {
                 if (typeof Echo === 'undefined') return;
-                Echo.private('audit')
+                Echo.private('tenant.{{ auth()->user()->tenant_id }}.{{ auth()->user()->role === 'instrumentator' ? 'operations' : 'audit' }}')
                     .listen('.divergence.detected', (e) => {
                         this.alerts.unshift(e);
                         if (this.alerts.length > 20) this.alerts.pop();

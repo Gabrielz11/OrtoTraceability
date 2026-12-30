@@ -358,7 +358,7 @@
                         x-data="{ status: '{{ $kit->status }}' }"
                         x-init="
                             if (typeof Echo !== 'undefined') {
-                                Echo.private('operations')
+                                Echo.private('tenant.{{ $surgery->tenant_id }}.operations')
                                     .listen('.kit.despachado', (e) => {
                                         if (e.surgery_kit_id === {{ $kit->id }}) {
                                             status = 'despachado';

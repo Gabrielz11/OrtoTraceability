@@ -7,12 +7,14 @@ Broadcast::channel('App.Models.User.{id}', function ($user, $id) {
     return (int) $user->id === (int) $id;
 });
 
-// Canal de auditoria — admin e auditores
-Broadcast::channel('audit', function (User $user) {
-    return in_array($user->role, ['admin', 'auditor']);
+// Canal de auditoria do tenant — admin e auditores
+Broadcast::channel('tenant.{tenantId}.audit', function (User $user, $tenantId) {
+    return (int) $user->tenant_id === (int) $tenantId
+        && in_array($user->role, ['admin', 'auditor']);
 });
 
-// Canal de operações — admin, instrumentadores e auditores
-Broadcast::channel('operations', function (User $user) {
-    return in_array($user->role, ['admin', 'instrumentator', 'auditor']);
+// Canal de operações do tenant — admin, instrumentadores e auditores
+Broadcast::channel('tenant.{tenantId}.operations', function (User $user, $tenantId) {
+    return (int) $user->tenant_id === (int) $tenantId
+        && in_array($user->role, ['admin', 'instrumentator', 'auditor']);
 });

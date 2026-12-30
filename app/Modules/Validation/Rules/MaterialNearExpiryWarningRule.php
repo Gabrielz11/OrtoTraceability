@@ -21,13 +21,15 @@ class MaterialNearExpiryWarningRule implements ValidationRuleInterface
 
     public function validate($material, $surgery = null): ValidationResult
     {
+        // Sem validade informada, isNearExpiry() é falso.
         if ($material->isNearExpiry($this->thresholdDays)) {
+            $lote = $material->lote ? "lote {$material->lote}" : 'sem lote informado';
             $daysLeft = $material->validade->diffInDays(now());
 
             return new ValidationResult([
                 [
                     'rule'     => $this->ruleName(),
-                    'message'  => "Material '{$material->nome}' (lote {$material->lote}) vence em {$daysLeft} dias ({$material->validade->format('d/m/Y')}).",
+                    'message'  => "Material '{$material->nome}' ({$lote}) vence em {$daysLeft} dias ({$material->validade->format('d/m/Y')}).",
                     'severity' => 'warning',
                     'context'  => [
                         'material_id'    => $material->id,

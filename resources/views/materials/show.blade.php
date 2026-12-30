@@ -5,7 +5,7 @@
     <div class="flex items-center justify-between">
         <div class="flex items-baseline gap-4">
             <h1 class="text-3xl font-bold text-text-primary">{{ $material->nome ?? 'Material' }}</h1>
-            <span class="text-2xl font-semibold text-text-secondary">#{{ $material->lote }}</span>
+            <span class="text-2xl font-semibold text-text-secondary">{{ $material->lote ? '#'.$material->lote : 'Sem lote informado' }}</span>
         </div>
         <div class="flex gap-4">
             <a href="{{ route('materials.edit', $material) }}" class="px-5 py-2.5 bg-white border border-border text-text-primary rounded-2xl font-semibold shadow-sm hover:bg-surface transition">
@@ -46,7 +46,7 @@
                 </div>
                 <div>
                     <label class="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">Lote</label>
-                    <p class="text-text-primary font-medium">{{ $material->lote }}</p>
+                    <p class="text-text-primary font-medium">{{ $material->lote ?? 'Sem lote informado' }}</p>
                 </div>
                 <div>
                     <label class="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">Cód. / Série</label>
@@ -55,7 +55,7 @@
                 <div>
                     <label class="block text-xs font-bold text-text-secondary uppercase tracking-wider mb-1">Vencimento</label>
                     <p class="text-text-primary font-medium {{ $material->isExpired() ? 'text-danger font-bold underline' : '' }}">
-                        {{ $material->validade->format('d/m/Y') }}
+                        {{ $material->validade?->format('d/m/Y') ?? 'Sem validade informada' }}
                     </p>
                 </div>
                 <div>

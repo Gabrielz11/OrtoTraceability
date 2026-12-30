@@ -67,12 +67,12 @@
                         <p class="font-bold text-text-primary">{{ $material->nome ?? 'Sem nome' }}</p>
                     </td>
                     <td class="px-6 py-4">
-                        <p class="font-medium text-text-secondary">{{ $material->lote }}</p>
+                        <p class="font-medium text-text-secondary">{{ $material->lote ?? 'Sem lote informado' }}</p>
                         <p class="text-xs text-text-secondary">{{ $material->numero_serie ?? 'Sem nº de série' }}</p>
                     </td>
                     <td class="px-6 py-4">
                         <p class="{{ $material->isExpired() ? 'text-danger font-bold' : ($material->isNearExpiry() ? 'text-warning font-semibold' : 'text-text-primary') }}">
-                            {{ $material->validade->format('d/m/Y') }}
+                            {{ $material->validade?->format('d/m/Y') ?? 'Sem validade informada' }}
                         </p>
                     </td>
                     <td class="px-6 py-4 text-text-secondary">{{ $material->fabricante }}</td>

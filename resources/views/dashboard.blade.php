@@ -161,9 +161,9 @@
                                 {{ $item->nome ?? 'Sem nome' }}
                             @endif
                         </td>
-                        <td class="px-6 py-4 text-text-secondary">{{ $item->lote }}</td>
+                        <td class="px-6 py-4 text-text-secondary">{{ $item->lote ?? 'Sem lote informado' }}</td>
                         <td class="px-6 py-4 {{ $item->isExpired() ? 'text-danger font-bold' : 'text-text-secondary' }}">
-                            {{ $item->validade->format('d/m/Y') }}
+                            {{ $item->validade?->format('d/m/Y') ?? 'Sem validade informada' }}
                         </td>
                         <td class="px-6 py-4 text-center">
                             @if($item->isExpired())

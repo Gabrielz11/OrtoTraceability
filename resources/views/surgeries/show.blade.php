@@ -181,9 +181,9 @@
                             <p class="font-bold text-text-primary">{{ $material->nome ?? 'Sem nome' }}</p>
                             <p class="text-[11px] text-text-secondary">
                                 @if($canOperate)
-                                    <a href="{{ route('materials.show', $material) }}" class="hover:underline text-primary">Lote: {{ $material->lote }}</a>
+                                    <a href="{{ route('materials.show', $material) }}" class="hover:underline text-primary">{{ $material->lote ? 'Lote: '.$material->lote : 'Sem lote informado' }}</a>
                                 @else
-                                    Lote: {{ $material->lote }}
+                                    {{ $material->lote ? 'Lote: '.$material->lote : 'Sem lote informado' }}
                                 @endif
                                 • Fab: {{ $material->fabricante }}
                                 @if($material->numero_serie) • SN: {{ $material->numero_serie }} @endif

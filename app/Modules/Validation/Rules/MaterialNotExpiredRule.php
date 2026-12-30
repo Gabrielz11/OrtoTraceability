@@ -15,11 +15,14 @@ class MaterialNotExpiredRule implements ValidationRuleInterface
 {
     public function validate($material, $surgery = null): ValidationResult
     {
+        // Sem validade informada, isExpired() é falso.
         if ($material->isExpired()) {
+            $lote = $material->lote ? "lote {$material->lote}" : 'sem lote informado';
+
             return new ValidationResult([
                 [
                     'rule'     => $this->ruleName(),
-                    'message'  => "Material '{$material->nome}' (lote {$material->lote}) está vencido desde {$material->validade->format('d/m/Y')}.",
+                    'message'  => "Material '{$material->nome}' ({$lote}) está vencido desde {$material->validade->format('d/m/Y')}.",
                     'severity' => 'critical',
                     'context'  => [
                         'material_id' => $material->id,

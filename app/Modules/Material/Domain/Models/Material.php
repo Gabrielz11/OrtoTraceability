@@ -52,12 +52,14 @@ class Material extends Model
 
     public function isExpired(): bool
     {
-        return $this->validade->isPast();
+        return $this->validade !== null && $this->validade->isPast();
     }
 
     public function isNearExpiry(int $days = 30): bool
     {
         // now()->diffInDays(validade) returns positive for future dates (Carbon 3 compatible)
-        return now()->diffInDays($this->validade) <= $days && !$this->isExpired();
+        return $this->validade !== null
+            && now()->diffInDays($this->validade) <= $days
+            && !$this->isExpired();
     }
 }

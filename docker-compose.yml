@@ -162,7 +162,7 @@ services:
         networks:
             - app-network
         healthcheck:
-            test: ["CMD", "mysqladmin", "ping", "-utest_runner", "-ptest_password"]
+            test: ["CMD", "mysql", "-h127.0.0.1", "-utest_runner", "-ptest_password", "-e", "SELECT 1", "ortotraceability_test"]
             retries: 15
             timeout: 5s
             interval: 3s

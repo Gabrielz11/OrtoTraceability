@@ -46,6 +46,17 @@ class UserWithoutTenantTest extends TestCase
         Surgery::factory()->create();
     }
 
+    public function test_login_of_user_without_tenant_is_refused_with_a_message(): void
+    {
+        $this->post('/login', ['email' => $this->orphan->email, 'password' => 'password'])
+            ->assertRedirect()
+            ->assertSessionHasErrors([
+                'email' => 'Sua conta não está vinculada a uma organização. Contate o administrador.',
+            ]);
+
+        $this->assertGuest();
+    }
+
     public function test_cli_and_queues_without_user_keep_the_previous_behaviour(): void
     {
         $this->assertSame(1, Surgery::count());

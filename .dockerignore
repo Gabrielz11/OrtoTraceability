@@ -15,3 +15,5 @@ app.zip
 tests/Browser/.tmp
 test-results
 playwright-report
+public/build
+public/hot

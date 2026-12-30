@@ -9,12 +9,14 @@ Broadcast::channel('App.Models.User.{id}', function ($user, $id) {
 
 // Canal de auditoria do tenant — admin e auditores
 Broadcast::channel('tenant.{tenantId}.audit', function (User $user, $tenantId) {
-    return (int) $user->tenant_id === (int) $tenantId
+    return $user->tenant_id !== null
+        && (int) $user->tenant_id === (int) $tenantId
         && in_array($user->role, ['admin', 'auditor']);
 });
 
 // Canal de operações do tenant — admin, instrumentadores e auditores
 Broadcast::channel('tenant.{tenantId}.operations', function (User $user, $tenantId) {
-    return (int) $user->tenant_id === (int) $tenantId
+    return $user->tenant_id !== null
+        && (int) $user->tenant_id === (int) $tenantId
         && in_array($user->role, ['admin', 'instrumentator', 'auditor']);
 });

@@ -69,3 +69,35 @@ jobs:
         run: docker compose up -d --wait mysql_test
       - name: Rodar a suite
         run: ${{ matrix.command }}
+
+  browser:
+    name: Kiosk em navegador
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: bcmath, intl, mbstring, pcntl, posix, pdo_sqlite
+          coverage: none
+          tools: composer:v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: composer install --prefer-dist --no-interaction --no-progress
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      # A chave do Reverb entra no bundle, por isso cada cenario tem o seu build.
+      # Sem .env e sem a variavel: a chave fica ausente (vazia nao reproduz o erro).
+      - name: Sem a chave do Reverb
+        run: |
+          npm run build
+          npm run test:browser
+      - name: Com a chave do Reverb
+        env:
+          VITE_REVERB_APP_KEY: ci-key
+        run: |
+          npm run build
+          npm run test:browser

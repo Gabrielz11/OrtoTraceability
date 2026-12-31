@@ -40,6 +40,7 @@ class CustodyLedgerService
         $tenantId = $this->resolveTenantId();
         $this->assertLocationBelongsToTenant($toLocation, $tenantId);
         $normalizedLines = $this->validateAndNormalizeLines($lines, $tenantId, false, $occurredAt);
+        $this->assertSurgeryForCaseStates(null, $toState);
 
         $requestPayload = [
             'to_location_id' => $toLocation->id,
@@ -124,6 +125,7 @@ class CustodyLedgerService
         $this->assertLocationBelongsToTenant($fromLocation, $tenantId);
         $this->assertLocationBelongsToTenant($toLocation, $tenantId);
         $normalizedLines = $this->validateAndNormalizeLines($lines, $tenantId, $enforceLotNotBlocked, $occurredAt);
+        $this->assertSurgeryForCaseStates($surgeryId, $fromState, $toState);
 
         $requestPayload = [
             'event_type'       => $eventType,
@@ -185,10 +187,10 @@ class CustodyLedgerService
                     }
 
                     $fromKey = BalanceProjection::makeBucketKey(
-                        $tenantId, $line['product_template_id'], $line['device_lot_id'], $line['serialized_unit_id'], $fromLocation->id, $fromState
+                        $tenantId, $line['product_template_id'], $line['device_lot_id'], $line['serialized_unit_id'], $fromLocation->id, $fromState, $surgeryId
                     );
                     $toKey = BalanceProjection::makeBucketKey(
-                        $tenantId, $line['product_template_id'], $line['device_lot_id'], $line['serialized_unit_id'], $toLocation->id, $toState
+                        $tenantId, $line['product_template_id'], $line['device_lot_id'], $line['serialized_unit_id'], $toLocation->id, $toState, $surgeryId
                     );
 
                     // Lock both buckets in deterministic lexicographical order
@@ -207,7 +209,8 @@ class CustodyLedgerService
                         serialId: $line['serialized_unit_id'],
                         locationId: $fromLocation->id,
                         custodyState: $fromState,
-                        delta: -((float) $line['quantity'])
+                        delta: -((float) $line['quantity']),
+                        surgeryId: $surgeryId
                     );
 
                     $this->adjustBucket(
@@ -217,7 +220,8 @@ class CustodyLedgerService
                         serialId: $line['serialized_unit_id'],
                         locationId: $toLocation->id,
                         custodyState: $toState,
-                        delta: (float) $line['quantity']
+                        delta: (float) $line['quantity'],
+                        surgeryId: $surgeryId
                     );
                 }
 
@@ -234,38 +238,6 @@ class CustodyLedgerService
      */
     public function reconstructBalances(int $tenantId): array
     {
-        $reconstructed = [];
-
-        $events = CustodyEvent::withoutGlobalScope('tenant')
-            ->with('lines')
-            ->where('tenant_id', $tenantId)
-            ->orderBy('id')
-            ->get();
-
-        foreach ($events as $event) {
-            $meta      = $event->metadata ?? [];
-            $fromState = $meta['from_state'] ?? null;
-            $toState   = $meta['to_state'] ?? 'available';
-
-            foreach ($event->lines as $line) {
-                $qty = (float) $line->quantity;
-
-                if ($event->from_location_id && $fromState) {
-                    $fromKey = BalanceProjection::makeBucketKey(
-                        $tenantId, $line->product_template_id, $line->device_lot_id, $line->serialized_unit_id, $event->from_location_id, $fromState
-                    );
-                    $reconstructed[$fromKey] = ($reconstructed[$fromKey] ?? 0.0) - $qty;
-                }
-
-                if ($event->to_location_id && $toState) {
-                    $toKey = BalanceProjection::makeBucketKey(
-                        $tenantId, $line->product_template_id, $line->device_lot_id, $line->serialized_unit_id, $event->to_location_id, $toState
-                    );
-                    $reconstructed[$toKey] = ($reconstructed[$toKey] ?? 0.0) + $qty;
-                }
-            }
-        }
-
         $projected = [];
         $rows = BalanceProjection::withoutGlobalScope('tenant')
             ->where('tenant_id', $tenantId)
@@ -276,8 +248,8 @@ class CustodyLedgerService
         }
 
         $reconstructedFmt = [];
-        foreach ($reconstructed as $k => $v) {
-            $reconstructedFmt[$k] = number_format($v, 4, '.', '');
+        foreach (app(ProjectionRebuilder::class)->fold($tenantId) as $k => $bucket) {
+            $reconstructedFmt[$k] = number_format($bucket['quantity'], 4, '.', '');
         }
 
         $allKeys = array_unique(array_merge(array_keys($reconstructedFmt), array_keys($projected)));
@@ -364,9 +336,11 @@ class CustodyLedgerService
         ?int $serialId,
         int $locationId,
         string $custodyState,
-        float $delta
+        float $delta,
+        ?int $surgeryId = null
     ): BalanceProjection {
-        $bucketKey = BalanceProjection::makeBucketKey($tenantId, $productId, $lotId, $serialId, $locationId, $custodyState);
+        $surgeryId = in_array($custodyState, BalanceProjection::CASE_SCOPED_STATES, true) ? $surgeryId : null;
+        $bucketKey = BalanceProjection::makeBucketKey($tenantId, $productId, $lotId, $serialId, $locationId, $custodyState, $surgeryId);
 
         $projection = BalanceProjection::withoutGlobalScope('tenant')
             ->where('bucket_key', $bucketKey)
@@ -386,6 +360,7 @@ class CustodyLedgerService
                 'serialized_unit_id'  => $serialId,
                 'location_id'         => $locationId,
                 'custody_state'       => $custodyState,
+                'surgery_id'          => $surgeryId,
                 'quantity'            => number_format($delta, 4, '.', ''),
                 'version'             => 1,
             ]);
@@ -460,6 +435,13 @@ class CustodyLedgerService
         }
 
         return $normalized;
+    }
+
+    private function assertSurgeryForCaseStates(?int $surgeryId, string ...$states): void
+    {
+        if ($surgeryId === null && array_intersect($states, BalanceProjection::CASE_SCOPED_STATES)) {
+            throw new DomainException('Movimentações em trânsito, custódia, inspeção, consumo ou descarte exigem a cirurgia (D4).');
+        }
     }
 
     private function resolveTenantId(): int

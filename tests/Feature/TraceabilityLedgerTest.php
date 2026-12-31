@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\User;
 use App\Modules\Identity\Domain\Models\Tenant;
 use App\Modules\Stock\Domain\Models\ProductTemplate;
+use App\Modules\Surgery\Domain\Models\Surgery;
 use App\Modules\Traceability\Application\Services\CustodyLedgerService;
 use App\Modules\Traceability\Domain\Exceptions\IdempotencyConflictException;
 use App\Modules\Traceability\Domain\Models\BalanceProjection;
@@ -133,6 +134,8 @@ class TraceabilityLedgerTest extends TestCase
             idempotencyKey: 'rcpt-s001'
         );
 
+        $surgery = Surgery::factory()->create();
+
         $service->transfer(
             fromLocation: $this->warehouse,
             fromState: 'available',
@@ -140,6 +143,7 @@ class TraceabilityLedgerTest extends TestCase
             toState: 'in_transit',
             lines: [['product_template_id' => $this->screw->id, 'device_lot_id' => $lot->id, 'quantity' => 10]],
             eventType: 'dispatch',
+            surgeryId: $surgery->id,
             idempotencyKey: 'disp-s001'
         );
 
@@ -148,7 +152,7 @@ class TraceabilityLedgerTest extends TestCase
         $this->assertEmpty($check['diffs']);
 
         $whKey = BalanceProjection::makeBucketKey($this->tenant->id, $this->screw->id, $lot->id, null, $this->warehouse->id, 'available');
-        $trKey = BalanceProjection::makeBucketKey($this->tenant->id, $this->screw->id, $lot->id, null, $this->transit->id, 'in_transit');
+        $trKey = BalanceProjection::makeBucketKey($this->tenant->id, $this->screw->id, $lot->id, null, $this->transit->id, 'in_transit', $surgery->id);
 
         $this->assertEquals('10.0000', $check['projected'][$whKey]);
         $this->assertEquals('10.0000', $check['projected'][$trKey]);
@@ -216,6 +220,7 @@ class TraceabilityLedgerTest extends TestCase
                 toState: 'in_transit',
                 lines: [['product_template_id' => $this->screw->id, 'device_lot_id' => $lot->id, 'quantity' => 4]],
                 eventType: 'dispatch',
+                surgeryId: Surgery::factory()->create()->id,
                 afterLedgerHook: function () {
                     throw new RuntimeException('Simulated failure between ledger and projection');
                 }
@@ -256,7 +261,8 @@ class TraceabilityLedgerTest extends TestCase
                 toLocation: $this->transit,
                 toState: 'in_transit',
                 lines: [['product_template_id' => $this->plate->id, 'device_lot_id' => $expiredLot->id, 'quantity' => 1]],
-                eventType: 'dispatch'
+                eventType: 'dispatch',
+                surgeryId: Surgery::factory()->create()->id
             );
             $this->fail('Expected DomainException for expired lot');
         } catch (DomainException $e) {

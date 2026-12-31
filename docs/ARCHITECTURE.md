@@ -1,7 +1,6 @@
 # Architecture
 
 Technical reference for OrtoTraceability. For the short version, see the [README](../README.md).
-Test counts were measured on commit `a692820`.
 
 ## 1. Overview
 
@@ -56,7 +55,7 @@ The table below distinguishes between **implemented and test-verified** capabili
 | **Private evidence management & hash-chained security audit** (`P0-07`) | Implemented & Verified | `EvidenceService` (private local storage, server-side SHA-256 on store & retrieve, extension/MIME allowlist, path-traversal and executable payload blocking), `SecurityAuditService` (deterministic SHA-256 hash chain per tenant/stream with head-row locking and PHI redaction), `EvidenceController` (`EvidenceAndSecurityAuditTest`). |
 | **Observed/simulated billing revisions** (`P0-08`) | Implemented & Verified | `BillingObservationService`, `billing_observations`, `billing_observation_lines` with strict `BCMath` decimal arithmetic (zero floats), explicit ISO-4217 currency, `credit_reversal` lines, `supersedes_id`, and persisted `null` vs. `0.0000` distinction (`BillingObservationTest`). |
 | **Deterministic audit engine (`AUD-001`–`AUD-010`)** (`P0-09`) | Implemented & Verified | `DeterministicAuditEngineService`, `rule_versions`, `audit_runs`, `findings`, `finding_occurrences` over immutable snapshots with explicit `reference_time`, deterministic re-execution without duplicate findings, and full `PASS` / `FAIL` / `UNKNOWN` / `NOT_APPLICABLE` classification (`DeterministicAuditEngineIntegratedTest`). |
-| **Surgical workflow UI, Kits & Real-time OR Display** | Partially verified: surgery, evidence, billing and audit screens have HTTP tests; kits and kiosk display do not | Blade + Tailwind + Alpine.js interface for surgeries (`procedimento`, `plano_saude`, live stock search, medical disclaimer modal for out-of-authorization use, integrated **Evidence & Billing** and **Deterministic Audit** tabs with role-aware UI), surgical kit templates, stock management, and signed-URL Laravel Reverb kiosk display (`/display/surgery/{id}`) (`SurgeryStockAndAuthorizationFlowTest`, `SurgeryAuditAndEvidenceUiTest`). |
+| **Surgical workflow UI, Kits & Real-time OR Display** | Partially verified: surgery, evidence, billing and audit screens and the kiosk link have HTTP tests; kits do not | Blade + Tailwind + Alpine.js interface for surgeries (`procedimento`, `plano_saude`, live stock search, medical disclaimer modal for out-of-authorization use, integrated **Evidence & Billing** and **Deterministic Audit** tabs with role-aware UI), surgical kit templates, stock management, and a Laravel Reverb kiosk display (`/display/surgery/{id}`) opened by a temporary signed URL: it needs no login, lasts 12 hours (`config/kiosk.php`), and shows the patient's and the doctor's names. Signed URLs without an expiration are refused (`SurgeryStockAndAuthorizationFlowTest`, `SurgeryAuditAndEvidenceUiTest`, `DivergenceAndKioskExposureTest`). |
 | **Findings review center & human exception workflow** (`P0-10`) | Implemented & Verified | `FindingReviewService`, `FindingController`, `finding_resolutions`, `review_decisions` with database append-only triggers, mandatory evidence, author ≠ reviewer segregation of duties (`403` on self-review), exception approval without altering calculated deltas, and automatic reopening on fingerprint changes (`FindingReviewAndReopenTest`). |
 | **Traceability Explorer UI (direct & reverse lot/serial lookup)** (`P0-11`) | Implemented & Verified | `TraceabilityExplorerService`, `TraceabilityExplorerController` (Web UI + `/api/traceability/explore`) returning full custody timeline, bucket balances, impacted surgical cases, linked evidence, and audit findings strictly scoped to the authenticated tenant (`TraceabilityExplorerTest`). |
 | **Staged CSV import pipeline** (`P0-12`) | Implemented & Verified | `CsvImportService`, `CsvSecurityValidator`, `ImportController`, `import_batches`, `source_records` with private staging, per-row validation preview, binary/script/formula-injection blocking, and idempotent transactional commit (`CsvImportStagingTest`). |
@@ -144,7 +143,7 @@ All custody changes flow through [`CustodyLedgerService`](../app/Modules/Traceab
   - **Web & API**: session auth (Laravel Breeze) + token auth (Laravel Sanctum `^4.5` on `/api/*`).
   - **Cache**: dashboard KPI cache keys are partitioned by tenant (`dashboard.kpis.tenant.{id}`).
   - **Async queues & CLI**: `RecordLifecycleEventListener` resolves `tenant_id` from the persisted entity, and `materials:check-expirations` iterates active tenants explicitly.
-- **RBAC**: `RequireRole` enforces profile boundaries (`admin`, `instrumentator`, `auditor`) so operational staff cannot access audit/divergence panels and read-only auditors cannot mutate surgical/stock records.
+- **RBAC**: `RequireRole` enforces profile boundaries (`admin`, `instrumentator`, `auditor`) so operational staff cannot access audit/divergence panels and read-only auditors cannot mutate surgical/stock records. `GET /api/divergences` requires `admin` or `auditor`, like the `/divergences` screen.
 - **Privacy & PHI minimization**: `SecurityAuditService` replaces a fixed list of patient/clinical keys with `[REDACTED]` before writing security logs; demo scenarios use pseudonymized references (`P-DEMO-001`).
 
 ---
@@ -306,11 +305,13 @@ To prevent accidental wipes of the development database (`ortotraceability`), [`
 
 Pages are rendered with the Vite build, so run `npm run build` once before the suites.
 
+Current results are in the [CI workflow runs](https://github.com/Gabrielz11/OrtoTraceability/actions/workflows/ci.yml), which execute the SQLite suite, the MySQL suite and the browser test.
+
 ### Fast Suite (SQLite In-Memory)
 ```bash
 php artisan test
 ```
-*Latest verified result*: **150 passed (771 assertions), 0 failed, 7 skipped** (the concurrency tests require MySQL).
+The concurrency tests require MySQL and are skipped here.
 
 ### Full Suite Including Real Concurrency (`AT-05`) on Dedicated MySQL 8.0
 Start the isolated `mysql_test` container (`tmpfs`, no access to development data) and run PHPUnit with `phpunit.mysql.xml`:
@@ -319,7 +320,6 @@ Start the isolated `mysql_test` container (`tmpfs`, no access to development dat
 docker compose up -d --wait mysql_test
 php vendor/phpunit/phpunit/phpunit -c phpunit.mysql.xml
 ```
-*Latest verified result*: **157 tests, 797 assertions, 0 failures, 0 skipped**.
 
 ### Browser Smoke Test
 Uses its own disposable SQLite database and checks the kiosk and the main layout in Chromium:
@@ -362,7 +362,7 @@ Detailed execution logs and gap matrices are maintained in local workspace docum
 
 The following official regulatory and standards portals are referenced strictly as technical investigation resources for medical device identification and healthcare data governance (this project does not claim certification or compliance with any of these frameworks):
 
-- **FDA — Unique Device Identification System (UDI System)**: https://www.fda.gov/medical-devices/medical-device-regulation-and-guidance/unique-device-identification-system-udi-system
+- **FDA — Unique Device Identification System (UDI System)**: https://www.fda.gov/medical-devices/device-advice-comprehensive-regulatory-assistance/unique-device-identification-system-udi-system
 - **AccessGUDID (FDA / NLM Public Device Database)**: https://accessgudid.nlm.nih.gov/
 - **GS1 Healthcare — Unique Device Identification (UDI)**: https://www.gs1.org/industries/healthcare/udi
 - **ANVISA (Brazilian Health Regulatory Agency)**: https://www.gov.br/anvisa/

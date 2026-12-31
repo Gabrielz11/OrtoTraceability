@@ -72,6 +72,7 @@
                         <th class="px-4 py-3 text-left">Lote / Série</th>
                         <th class="px-4 py-3 text-left">Localização</th>
                         <th class="px-4 py-3 text-left">Estado</th>
+                        <th class="px-4 py-3 text-left">Cirurgia</th>
                         <th class="px-4 py-3 text-right">Quantidade</th>
                     </tr>
                 </thead>
@@ -89,10 +90,17 @@
                         <td class="px-4 py-3">
                             <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">{{ $b->custody_state }}</span>
                         </td>
+                        <td class="px-4 py-3 text-text-secondary">
+                            @if($b->surgery)
+                                <a href="{{ route('surgeries.show', $b->surgery_id) }}" class="hover:underline">#{{ $b->surgery_id }} {{ $b->surgery->procedimento }}</a>
+                            @else
+                                —
+                            @endif
+                        </td>
                         <td class="px-4 py-3 text-right font-mono font-semibold text-text-primary">{{ $b->quantity }}</td>
                     </tr>
                     @empty
-                    <tr><td colspan="5" class="px-4 py-6 text-center text-text-secondary">Nenhum saldo ativo (> 0) para este filtro.</td></tr>
+                    <tr><td colspan="6" class="px-4 py-6 text-center text-text-secondary">Nenhum saldo ativo (> 0) para este filtro.</td></tr>
                     @endforelse
                 </tbody>
             </table>

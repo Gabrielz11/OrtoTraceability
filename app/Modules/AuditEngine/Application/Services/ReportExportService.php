@@ -104,6 +104,7 @@ class ReportExportService
             ->where('quantity', '>', 0)
             ->orderBy('custody_state')
             ->orderBy('location_id')
+            ->orderBy('surgery_id')
             ->get();
 
         $headers = [
@@ -117,6 +118,8 @@ class ReportExportService
             'custody_state',
             'quantity',
             'exported_at_utc',
+            // Colunas novas entram no final, para não deslocar as que já são lidas por posição.
+            'surgery_id',
         ];
 
         $exportedAt = now()->utc()->toISOString();
@@ -134,6 +137,7 @@ class ReportExportService
                 (string) $b->custody_state,
                 (string) $b->quantity,
                 $exportedAt,
+                (string) ($b->surgery_id ?? ''),
             ];
         }
 

@@ -33,10 +33,6 @@ class CaseCustodyWorkflowService
         ?string $reason = 'Expedição para caso cirúrgico',
         ?Carbon $occurredAt = null
     ): CustodyEvent {
-        if ($surgery->status === 'cancelada') {
-            throw new DomainException('Não é possível expedir materiais para uma cirurgia cancelada.');
-        }
-
         return $this->ledger->transfer(
             fromLocation: $warehouse,
             fromState: 'available',
@@ -49,6 +45,7 @@ class CaseCustodyWorkflowService
             reason: $reason,
             occurredAt: $occurredAt,
             enforceLotNotBlocked: true,
+            refuseIfCancelled: 'Não é possível expedir materiais para uma cirurgia cancelada.',
         );
     }
 
@@ -91,27 +88,14 @@ class CaseCustodyWorkflowService
         ?string $reason = 'Consumo intraoperatório confirmado',
         ?Carbon $occurredAt = null
     ): CustodyEvent {
-        if ($surgery->status === 'cancelada') {
-            throw new DomainException('Não é possível registrar consumo em cirurgia cancelada.');
+        $targetState = 'consumed';
+        foreach ($lines as $line) {
+            if (in_array($line['disposition'] ?? 'used', ['opened_unused', 'discarded'], true)) {
+                $targetState = 'discarded';
+            }
         }
 
-        return DB::transaction(function () use ($surgery, $hospitalCase, $lines, $idempotencyKey, $reason, $occurredAt) {
-            // Verifica duplicidade de série e determina estado destino conforme disposition
-            $targetState = 'consumed';
-            foreach ($lines as $line) {
-                $disposition = $line['disposition'] ?? 'used';
-                if (in_array($disposition, ['opened_unused', 'discarded'], true)) {
-                    $targetState = 'discarded';
-                }
-
-                if (!empty($line['serialized_unit_id'])) {
-                    $unit = SerializedUnit::lockForUpdate()->findOrFail($line['serialized_unit_id']);
-                    if (in_array($unit->status, ['consumed', 'discarded'], true)) {
-                        throw new DomainException("Unidade serializada '{$unit->serial_number}' já foi consumida/descartada e não pode ser usada novamente (BR-008).");
-                    }
-                }
-            }
-
+        return DB::transaction(function () use ($surgery, $hospitalCase, $lines, $idempotencyKey, $reason, $occurredAt, $targetState) {
             $event = $this->ledger->transfer(
                 fromLocation: $hospitalCase,
                 fromState: 'case_custody',
@@ -124,6 +108,7 @@ class CaseCustodyWorkflowService
                 reason: $reason,
                 occurredAt: $occurredAt,
                 enforceLotNotBlocked: true,
+                refuseIfCancelled: 'Não é possível registrar consumo em cirurgia cancelada.',
             );
 
             foreach ($lines as $line) {
@@ -276,11 +261,6 @@ class CaseCustodyWorkflowService
             throw new DomainException('Não é permitido reverter um evento que já é uma reversão.');
         }
 
-        $alreadyReversed = CustodyEvent::where('reversal_of_event_id', $originalEvent->id)->exists();
-        if ($alreadyReversed) {
-            throw new DomainException('Este evento de custódia já possui uma reversão compensatória registrada.');
-        }
-
         $originalEvent->load('lines', 'fromLocation', 'toLocation');
         $meta      = $originalEvent->metadata ?? [];
         $fromState = $meta['from_state'] ?? null;
@@ -315,8 +295,6 @@ class CaseCustodyWorkflowService
             reversalOfEventId: $originalEvent->id,
         );
 
-        // Vincula reversal_of_event_id via novo insert? Não podemos dar UPDATE em custody_events (trigger append-only)!
-        // Portanto, passamos reversal_of_event_id diretamente no transfer() — vamos suportá-lo como parâmetro no CustodyLedgerService!
         foreach ($reverseLines as $line) {
             if (!empty($line['serialized_unit_id']) && in_array($toState, ['consumed', 'discarded', 'quarantine'], true)) {
                 SerializedUnit::where('id', $line['serialized_unit_id'])

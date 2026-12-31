@@ -3,6 +3,7 @@
 namespace App\Modules\Traceability\Application\Services;
 
 use App\Modules\Identity\Domain\Models\Tenant;
+use App\Modules\Surgery\Domain\Models\Surgery;
 use App\Modules\Traceability\Domain\Exceptions\IdempotencyConflictException;
 use App\Modules\Traceability\Domain\Models\BalanceProjection;
 use App\Modules\Traceability\Domain\Models\CustodyEvent;
@@ -11,7 +12,9 @@ use App\Modules\Traceability\Domain\Models\IdempotencyRecord;
 use App\Modules\Traceability\Domain\Models\Location;
 use App\Modules\Traceability\Domain\Models\MovementLine;
 use App\Modules\Traceability\Domain\Models\SerializedUnit;
+use Closure;
 use DomainException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -22,6 +25,8 @@ use Illuminate\Support\Str;
  */
 class CustodyLedgerService
 {
+    private const ATTEMPTS = 3;
+
     /**
      * External receipt into a target location (default custody_state = 'available').
      *
@@ -39,8 +44,7 @@ class CustodyLedgerService
     ): CustodyEvent {
         $tenantId = $this->resolveTenantId();
         $this->assertLocationBelongsToTenant($toLocation, $tenantId);
-        $normalizedLines = $this->validateAndNormalizeLines($lines, $tenantId, false, $occurredAt);
-        $this->assertSurgeryForCaseStates(null, $toState);
+        $normalizedLines = $this->normalizeLines($lines);
 
         $requestPayload = [
             'to_location_id' => $toLocation->id,
@@ -50,57 +54,25 @@ class CustodyLedgerService
             'source_system'  => $sourceSystem,
         ];
 
-        return $this->executeIdempotent(
-            tenantId: $tenantId,
-            operation: 'custody.receipt',
-            idempotencyKey: $idempotencyKey,
-            requestPayload: $requestPayload,
-            callback: function () use ($tenantId, $toLocation, $normalizedLines, $reason, $sourceSystem, $occurredAt, $correlationId, $toState) {
-                $now = now()->utc();
-                $event = CustodyEvent::create([
-                    'tenant_id'      => $tenantId,
-                    'event_uuid'     => (string) Str::uuid(),
-                    'event_type'     => 'receipt',
-                    'to_location_id' => $toLocation->id,
-                    'occurred_at'    => ($occurredAt ?? $now)->utc(),
-                    'recorded_at'    => $now,
-                    'actor_user_id'  => auth()->id(),
-                    'source_system'  => $sourceSystem,
-                    'reason'         => $reason,
-                    'correlation_id' => $correlationId,
-                    'metadata'       => ['to_state' => $toState],
-                ]);
-
-                foreach ($normalizedLines as $line) {
-                    MovementLine::create([
-                        'tenant_id'           => $tenantId,
-                        'custody_event_id'    => $event->id,
-                        'product_template_id' => $line['product_template_id'],
-                        'device_lot_id'       => $line['device_lot_id'],
-                        'serialized_unit_id'  => $line['serialized_unit_id'],
-                        'quantity'            => $line['quantity'],
-                        'uom'                 => $line['uom'],
-                    ]);
-
-                    $this->adjustBucket(
-                        tenantId: $tenantId,
-                        productId: $line['product_template_id'],
-                        lotId: $line['device_lot_id'],
-                        serialId: $line['serialized_unit_id'],
-                        locationId: $toLocation->id,
-                        custodyState: $toState,
-                        delta: (float) $line['quantity']
-                    );
-                }
-
-                return $event->load('lines');
-            }
-        );
+        return $this->runOnce($tenantId, 'custody.receipt', $idempotencyKey, $requestPayload, fn () => $this->move($tenantId, [[
+            'eventType'     => 'receipt',
+            'surgeryId'     => null,
+            'from'          => null,
+            'fromState'     => null,
+            'to'            => $toLocation,
+            'toState'       => $toState,
+            'lines'         => $normalizedLines,
+            'reason'        => $reason,
+            'sourceSystem'  => $sourceSystem,
+            'occurredAt'    => $occurredAt,
+            'correlationId' => $correlationId,
+            'enforceLot'    => false,
+        ]]))[0];
     }
 
     /**
      * Atomic transfer between two buckets (fromLocation/fromState -> toLocation/toState).
-     * Acquires row locks in deterministic bucket_key order to prevent deadlocks and negative balances (BR-004).
+     * Acquires all row locks in a fixed order to prevent deadlocks and negative balances (BR-004).
      *
      * @param array<int, array{product_template_id:int, device_lot_id?:?int, serialized_unit_id?:?int, quantity:string|int|float, uom?:string, disposition?:?string}> $lines
      */
@@ -119,13 +91,13 @@ class CustodyLedgerService
         ?string $correlationId = null,
         bool $enforceLotNotBlocked = true,
         ?callable $afterLedgerHook = null,
-        ?int $reversalOfEventId = null
+        ?int $reversalOfEventId = null,
+        ?string $refuseIfCancelled = null
     ): CustodyEvent {
         $tenantId = $this->resolveTenantId();
         $this->assertLocationBelongsToTenant($fromLocation, $tenantId);
         $this->assertLocationBelongsToTenant($toLocation, $tenantId);
-        $normalizedLines = $this->validateAndNormalizeLines($lines, $tenantId, $enforceLotNotBlocked, $occurredAt);
-        $this->assertSurgeryForCaseStates($surgeryId, $fromState, $toState);
+        $normalizedLines = $this->normalizeLines($lines);
 
         $requestPayload = [
             'event_type'       => $eventType,
@@ -137,97 +109,28 @@ class CustodyLedgerService
             'lines'            => $normalizedLines,
             'reason'           => $reason,
         ];
+        // Sem isto, a mesma chave em dois eventos iguais devolveria a reversão do outro.
+        if ($reversalOfEventId !== null) {
+            $requestPayload['reversal_of_event_id'] = $reversalOfEventId;
+        }
 
-        return $this->executeIdempotent(
-            tenantId: $tenantId,
-            operation: 'custody.' . $eventType,
-            idempotencyKey: $idempotencyKey,
-            requestPayload: $requestPayload,
-            callback: function () use (
-                $tenantId, $fromLocation, $fromState, $toLocation, $toState,
-                $normalizedLines, $eventType, $surgeryId, $reason, $sourceSystem,
-                $occurredAt, $correlationId, $afterLedgerHook, $reversalOfEventId
-            ) {
-                $now = now()->utc();
-
-                $event = CustodyEvent::create([
-                    'tenant_id'            => $tenantId,
-                    'event_uuid'           => (string) Str::uuid(),
-                    'event_type'           => $eventType,
-                    'surgery_id'           => $surgeryId,
-                    'from_location_id'     => $fromLocation->id,
-                    'to_location_id'       => $toLocation->id,
-                    'occurred_at'          => ($occurredAt ?? $now)->utc(),
-                    'recorded_at'          => $now,
-                    'actor_user_id'        => auth()->id(),
-                    'source_system'        => $sourceSystem,
-                    'reason'               => $reason,
-                    'correlation_id'       => $correlationId,
-                    'reversal_of_event_id' => $reversalOfEventId,
-                    'metadata'             => [
-                        'from_state' => $fromState,
-                        'to_state'   => $toState,
-                    ],
-                ]);
-
-                foreach ($normalizedLines as $line) {
-                    MovementLine::create([
-                        'tenant_id'           => $tenantId,
-                        'custody_event_id'    => $event->id,
-                        'product_template_id' => $line['product_template_id'],
-                        'device_lot_id'       => $line['device_lot_id'],
-                        'serialized_unit_id'  => $line['serialized_unit_id'],
-                        'quantity'            => $line['quantity'],
-                        'uom'                 => $line['uom'],
-                        'disposition'         => $line['disposition'] ?? null,
-                    ]);
-
-                    if ($afterLedgerHook !== null) {
-                        $afterLedgerHook($event, $line);
-                    }
-
-                    $fromKey = BalanceProjection::makeBucketKey(
-                        $tenantId, $line['product_template_id'], $line['device_lot_id'], $line['serialized_unit_id'], $fromLocation->id, $fromState, $surgeryId
-                    );
-                    $toKey = BalanceProjection::makeBucketKey(
-                        $tenantId, $line['product_template_id'], $line['device_lot_id'], $line['serialized_unit_id'], $toLocation->id, $toState, $surgeryId
-                    );
-
-                    // Lock both buckets in deterministic lexicographical order
-                    $keys = [$fromKey, $toKey];
-                    sort($keys);
-                    BalanceProjection::withoutGlobalScope('tenant')
-                        ->whereIn('bucket_key', $keys)
-                        ->orderBy('bucket_key')
-                        ->lockForUpdate()
-                        ->get();
-
-                    $this->adjustBucket(
-                        tenantId: $tenantId,
-                        productId: $line['product_template_id'],
-                        lotId: $line['device_lot_id'],
-                        serialId: $line['serialized_unit_id'],
-                        locationId: $fromLocation->id,
-                        custodyState: $fromState,
-                        delta: -((float) $line['quantity']),
-                        surgeryId: $surgeryId
-                    );
-
-                    $this->adjustBucket(
-                        tenantId: $tenantId,
-                        productId: $line['product_template_id'],
-                        lotId: $line['device_lot_id'],
-                        serialId: $line['serialized_unit_id'],
-                        locationId: $toLocation->id,
-                        custodyState: $toState,
-                        delta: (float) $line['quantity'],
-                        surgeryId: $surgeryId
-                    );
-                }
-
-                return $event->load('lines');
-            }
-        );
+        return $this->runOnce($tenantId, 'custody.' . $eventType, $idempotencyKey, $requestPayload, fn () => $this->move($tenantId, [[
+            'eventType'         => $eventType,
+            'surgeryId'         => $surgeryId,
+            'from'              => $fromLocation,
+            'fromState'         => $fromState,
+            'to'                => $toLocation,
+            'toState'           => $toState,
+            'lines'             => $normalizedLines,
+            'reason'            => $reason,
+            'sourceSystem'      => $sourceSystem,
+            'occurredAt'        => $occurredAt,
+            'correlationId'     => $correlationId,
+            'enforceLot'        => $enforceLotNotBlocked,
+            'hook'              => $afterLedgerHook,
+            'reversalOf'        => $reversalOfEventId,
+            'refuseIfCancelled' => $refuseIfCancelled,
+        ]]))[0];
     }
 
     /**
@@ -271,124 +174,370 @@ class CustodyLedgerService
         ];
     }
 
-    private function executeIdempotent(
-        int $tenantId,
-        string $operation,
-        ?string $idempotencyKey,
-        array $requestPayload,
-        callable $callback
-    ): CustodyEvent {
+    /**
+     * Executa a operação uma única vez por chave, em uma transação.
+     *
+     * O registro de idempotência é o primeiro dado gravado, antes de qualquer validação que dependa do banco:
+     * repetir a chave devolve o evento original mesmo que o lote, a série ou a cirurgia tenham mudado.
+     * Se a operação falhar, o registro é desfeito junto e a mesma chave pode ser usada de novo.
+     *
+     * As 3 tentativas em caso de deadlock só valem quando esta é a transação mais externa. Chamado dentro
+     * de outra transação, o deadlock sobe para quem a abriu, que precisa repetir o bloco inteiro.
+     *
+     * @param Closure(): array<int, CustodyEvent> $callback
+     * @return array<int, CustodyEvent>
+     */
+    private function runOnce(int $tenantId, string $operation, ?string $idempotencyKey, array $requestPayload, Closure $callback): array
+    {
+        return DB::transaction(function () use ($tenantId, $operation, $idempotencyKey, $requestPayload, $callback) {
+            // Primeiro lock de todos: a reconstrução de saldos usa o lock exclusivo desta linha.
+            Tenant::whereKey($tenantId)->sharedLock()->first();
+
+            if ($idempotencyKey === null || $idempotencyKey === '') {
+                return $callback();
+            }
+
+            [$record, $replay] = $this->claim($tenantId, $operation, $idempotencyKey, $requestPayload);
+            if ($replay !== null) {
+                return $replay;
+            }
+
+            $events = $callback();
+            $this->complete($record, $events);
+
+            return $events;
+        }, self::ATTEMPTS);
+    }
+
+    /**
+     * Reserva a chave. Se ela já existe, devolve os eventos da execução original.
+     *
+     * @return array{0:?IdempotencyRecord, 1:?array<int, CustodyEvent>}
+     */
+    private function claim(int $tenantId, string $operation, string $idempotencyKey, array $requestPayload): array
+    {
         $requestHash = hash('sha256', json_encode($requestPayload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
 
-        if ($idempotencyKey !== null && $idempotencyKey !== '') {
+        try {
+            return [IdempotencyRecord::create([
+                'tenant_id'       => $tenantId,
+                'operation'       => $operation,
+                'idempotency_key' => $idempotencyKey,
+                'request_hash'    => $requestHash,
+                'status'          => 'processing',
+            ]), null];
+        } catch (UniqueConstraintViolationException) {
+            // Leitura bloqueante: enxerga o que já foi confirmado mesmo com um snapshot anterior aberto.
             $existing = IdempotencyRecord::withoutGlobalScope('tenant')
                 ->where('tenant_id', $tenantId)
                 ->where('operation', $operation)
                 ->where('idempotency_key', $idempotencyKey)
-                ->first();
+                ->sharedLock()
+                ->firstOrFail();
 
-            if ($existing) {
-                if ($existing->request_hash !== $requestHash) {
-                    throw new IdempotencyConflictException(
-                        "Conflito de idempotência: a chave '{$idempotencyKey}' já foi usada com conteúdo distinto."
-                    );
-                }
-
-                if ($existing->status === 'completed' && $existing->result_ref) {
-                    return CustodyEvent::withoutGlobalScope('tenant')
-                        ->with('lines')
-                        ->findOrFail((int) $existing->result_ref);
-                }
+            if ($existing->request_hash !== $requestHash) {
+                throw new IdempotencyConflictException(
+                    "Conflito de idempotência: a chave '{$idempotencyKey}' já foi usada com conteúdo distinto."
+                );
             }
+
+            if ($existing->status !== 'completed') {
+                throw new DomainException("A operação da chave '{$idempotencyKey}' ainda não foi concluída.");
+            }
+
+            $ids = $existing->response_payload['event_ids'] ?? [(int) $existing->result_ref];
+
+            return [null, CustodyEvent::withoutGlobalScope('tenant')
+                ->with(['lines' => fn ($query) => $query->withoutGlobalScope('tenant')->sharedLock()])
+                ->whereIn('id', $ids)
+                ->orderBy('id')
+                ->sharedLock()
+                ->get()
+                ->all()];
         }
-
-        return DB::transaction(function () use ($tenantId, $operation, $idempotencyKey, $requestHash, $callback) {
-            $record = null;
-            if ($idempotencyKey !== null && $idempotencyKey !== '') {
-                $record = IdempotencyRecord::create([
-                    'tenant_id'       => $tenantId,
-                    'operation'       => $operation,
-                    'idempotency_key' => $idempotencyKey,
-                    'request_hash'    => $requestHash,
-                    'status'          => 'processing',
-                ]);
-            }
-
-            /** @var CustodyEvent $event */
-            $event = $callback();
-
-            if ($record) {
-                $record->update([
-                    'status'           => 'completed',
-                    'result_ref'       => (string) $event->id,
-                    'response_payload' => ['event_id' => $event->id, 'event_uuid' => $event->event_uuid],
-                ]);
-            }
-
-            return $event;
-        });
     }
 
-    private function adjustBucket(
-        int $tenantId,
-        int $productId,
-        ?int $lotId,
-        ?int $serialId,
-        int $locationId,
-        string $custodyState,
-        float $delta,
-        ?int $surgeryId = null
-    ): BalanceProjection {
-        $surgeryId = in_array($custodyState, BalanceProjection::CASE_SCOPED_STATES, true) ? $surgeryId : null;
-        $bucketKey = BalanceProjection::makeBucketKey($tenantId, $productId, $lotId, $serialId, $locationId, $custodyState, $surgeryId);
+    /** @param array<int, CustodyEvent> $events */
+    private function complete(IdempotencyRecord $record, array $events): void
+    {
+        $record->update([
+            'status'           => 'completed',
+            'result_ref'       => (string) $events[0]->id,
+            'response_payload' => [
+                'event_id'   => $events[0]->id,
+                'event_uuid' => $events[0]->event_uuid,
+                'event_ids'  => array_map(fn (CustodyEvent $event) => $event->id, $events),
+            ],
+        ]);
+    }
 
-        $projection = BalanceProjection::withoutGlobalScope('tenant')
-            ->where('bucket_key', $bucketKey)
-            ->lockForUpdate()
-            ->first();
+    /**
+     * Valida e grava um ou mais movimentos. Os locks seguem sempre a mesma ordem, para todos os movimentos juntos:
+     * evento original (reversão), cirurgia, lotes, séries e saldos (por bucket_key).
+     *
+     * @param array<int, array<string, mixed>> $moves
+     * @return array<int, CustodyEvent>
+     */
+    private function move(int $tenantId, array $moves): array
+    {
+        $this->lockReversedEvents($moves);
+        $this->lockSurgeries($tenantId, $moves);
+        $this->lockLots($tenantId, $moves);
+        $this->lockSerials($tenantId, $moves);
 
-        if (!$projection) {
-            if ($delta < 0) {
-                throw new DomainException('Saldo insuficiente no bucket de origem para realizar a movimentação.');
-            }
-
-            return BalanceProjection::create([
-                'tenant_id'           => $tenantId,
-                'bucket_key'          => $bucketKey,
-                'product_template_id' => $productId,
-                'device_lot_id'       => $lotId,
-                'serialized_unit_id'  => $serialId,
-                'location_id'         => $locationId,
-                'custody_state'       => $custodyState,
-                'surgery_id'          => $surgeryId,
-                'quantity'            => number_format($delta, 4, '.', ''),
-                'version'             => 1,
-            ]);
+        foreach ($moves as $move) {
+            $this->assertSurgeryForCaseStates($move['surgeryId'], ...array_filter([$move['fromState'], $move['toState']]));
         }
 
-        $newQty = round((float) $projection->quantity + $delta, 4);
+        $balances = $this->lockBalances($tenantId, $moves);
+
+        return array_map(fn (array $move) => $this->write($tenantId, $move, $balances), $moves);
+    }
+
+    private function lockReversedEvents(array $moves): void
+    {
+        foreach ($moves as $move) {
+            if (empty($move['reversalOf'])) {
+                continue;
+            }
+
+            CustodyEvent::withoutGlobalScope('tenant')->whereKey($move['reversalOf'])->lockForUpdate()->firstOrFail();
+
+            if (CustodyEvent::withoutGlobalScope('tenant')->where('reversal_of_event_id', $move['reversalOf'])->sharedLock()->exists()) {
+                throw new DomainException('Este evento de custódia já possui uma reversão compensatória registrada.');
+            }
+        }
+    }
+
+    private function lockSurgeries(int $tenantId, array $moves): void
+    {
+        foreach ($moves as $move) {
+            if ($move['surgeryId'] === null) {
+                continue;
+            }
+
+            // Cirurgias excluídas antes desta fase ainda precisam receber a devolução do material.
+            $surgery = Surgery::withTrashed()
+                ->withoutGlobalScope('tenant')
+                ->where('tenant_id', $tenantId)
+                ->whereKey($move['surgeryId'])
+                ->sharedLock()
+                ->first();
+
+            if (!$surgery) {
+                throw new DomainException('Cirurgia não encontrada no escopo do tenant autenticado.');
+            }
+
+            $refusal = $move['refuseIfCancelled'] ?? null;
+            if ($refusal !== null && ($surgery->status === 'cancelada' || $surgery->trashed())) {
+                throw new DomainException($refusal);
+            }
+        }
+    }
+
+    private function lockLots(int $tenantId, array $moves): void
+    {
+        $lots = DeviceLot::withoutGlobalScope('tenant')
+            ->where('tenant_id', $tenantId)
+            ->whereIn('id', $this->lineIds($moves, 'device_lot_id'))
+            ->orderBy('id')
+            ->sharedLock()
+            ->get()
+            ->keyBy('id');
+
+        foreach ($moves as $move) {
+            foreach ($move['lines'] as $line) {
+                if ($line['device_lot_id'] === null) {
+                    continue;
+                }
+
+                $lot = $lots->get($line['device_lot_id']);
+                if (!$lot) {
+                    throw new DomainException('Lote não encontrado no escopo do tenant autenticado.');
+                }
+                if ($move['enforceLot'] && $lot->isBlockedForDispatch($move['occurredAt']?->copy())) {
+                    throw new DomainException("Lote '{$lot->lot_code}' está bloqueado, em quarentena ou vencido e não pode ser movimentado no fluxo normal (BR-005).");
+                }
+            }
+        }
+    }
+
+    private function lockSerials(int $tenantId, array $moves): void
+    {
+        $units = SerializedUnit::withoutGlobalScope('tenant')
+            ->where('tenant_id', $tenantId)
+            ->whereIn('id', $this->lineIds($moves, 'serialized_unit_id'))
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get()
+            ->keyBy('id');
+
+        foreach ($moves as $move) {
+            foreach ($move['lines'] as $line) {
+                if ($line['serialized_unit_id'] === null) {
+                    continue;
+                }
+
+                $unit = $units->get($line['serialized_unit_id']);
+                if (!$unit) {
+                    throw new DomainException('Unidade serializada não encontrada no escopo do tenant autenticado.');
+                }
+                if (in_array($move['eventType'], ['consume', 'discard'], true) && in_array($unit->status, ['consumed', 'discarded'], true)) {
+                    throw new DomainException("Unidade serializada '{$unit->serial_number}' já foi consumida/descartada e não pode ser usada novamente (BR-008).");
+                }
+            }
+        }
+    }
+
+    /** @return array<int, int> */
+    private function lineIds(array $moves, string $column): array
+    {
+        $ids = [];
+        foreach ($moves as $move) {
+            foreach ($move['lines'] as $line) {
+                if ($line[$column] !== null) {
+                    $ids[$line[$column]] = $line[$column];
+                }
+            }
+        }
+        sort($ids);
+
+        return $ids;
+    }
+
+    /** Colunas que identificam o saldo de um lado (origem ou destino) de uma linha. */
+    private function bucketOf(int $tenantId, array $move, array $line, Location $location, string $state): array
+    {
+        $surgeryId = in_array($state, BalanceProjection::CASE_SCOPED_STATES, true) ? $move['surgeryId'] : null;
+
+        return [
+            'bucket_key' => BalanceProjection::makeBucketKey(
+                $tenantId, $line['product_template_id'], $line['device_lot_id'], $line['serialized_unit_id'], $location->id, $state, $surgeryId
+            ),
+            'tenant_id'           => $tenantId,
+            'product_template_id' => $line['product_template_id'],
+            'device_lot_id'       => $line['device_lot_id'],
+            'serialized_unit_id'  => $line['serialized_unit_id'],
+            'location_id'         => $location->id,
+            'custody_state'       => $state,
+            'surgery_id'          => $surgeryId,
+        ];
+    }
+
+    /**
+     * Trava de uma vez todos os saldos envolvidos, em ordem de bucket_key.
+     *
+     * @return array<string, BalanceProjection>
+     */
+    private function lockBalances(int $tenantId, array $moves): array
+    {
+        $buckets = [];
+        foreach ($moves as $move) {
+            foreach ($move['lines'] as $line) {
+                foreach ([[$move['from'], $move['fromState']], [$move['to'], $move['toState']]] as [$location, $state]) {
+                    if ($location === null) {
+                        continue;
+                    }
+                    $bucket = $this->bucketOf($tenantId, $move, $line, $location, $state);
+                    $buckets[$bucket['bucket_key']] = $bucket;
+                }
+            }
+        }
+        ksort($buckets, SORT_STRING);
+
+        $locked = [];
+        $now = now();
+        foreach ($buckets as $key => $bucket) {
+            // Garante a linha para haver o que travar. Em uma linha existente, só a própria chave é regravada.
+            DB::table('balance_projections')->upsert(
+                [$bucket + ['quantity' => '0.0000', 'version' => 1, 'created_at' => $now, 'updated_at' => $now]],
+                ['bucket_key'],
+                ['bucket_key']
+            );
+
+            $locked[$key] = BalanceProjection::withoutGlobalScope('tenant')
+                ->where('bucket_key', $key)
+                ->lockForUpdate()
+                ->firstOrFail();
+        }
+
+        return $locked;
+    }
+
+    /** @param array<string, BalanceProjection> $balances */
+    private function write(int $tenantId, array $move, array $balances): CustodyEvent
+    {
+        $now = now()->utc();
+
+        $event = CustodyEvent::create([
+            'tenant_id'            => $tenantId,
+            'event_uuid'           => (string) Str::uuid(),
+            'event_type'           => $move['eventType'],
+            'surgery_id'           => $move['surgeryId'],
+            'from_location_id'     => $move['from']?->id,
+            'to_location_id'       => $move['to']->id,
+            'occurred_at'          => ($move['occurredAt']?->copy() ?? $now->copy())->utc(),
+            'recorded_at'          => $now,
+            'actor_user_id'        => auth()->id(),
+            'source_system'        => $move['sourceSystem'],
+            'reason'               => $move['reason'],
+            'correlation_id'       => $move['correlationId'],
+            'reversal_of_event_id' => $move['reversalOf'] ?? null,
+            'metadata'             => array_filter(['from_state' => $move['fromState'], 'to_state' => $move['toState']]),
+        ]);
+
+        foreach ($move['lines'] as $line) {
+            MovementLine::create([
+                'tenant_id'           => $tenantId,
+                'custody_event_id'    => $event->id,
+                'product_template_id' => $line['product_template_id'],
+                'device_lot_id'       => $line['device_lot_id'],
+                'serialized_unit_id'  => $line['serialized_unit_id'],
+                'quantity'            => $line['quantity'],
+                'uom'                 => $line['uom'],
+                'disposition'         => $line['disposition'],
+            ]);
+
+            if (!empty($move['hook'])) {
+                $move['hook']($event, $line);
+            }
+
+            foreach ([[$move['from'], $move['fromState'], -1], [$move['to'], $move['toState'], 1]] as [$location, $state, $sign]) {
+                if ($location !== null) {
+                    $key = $this->bucketOf($tenantId, $move, $line, $location, $state)['bucket_key'];
+                    $this->addToBalance($balances[$key], $sign * (float) $line['quantity']);
+                }
+            }
+        }
+
+        return $event->load('lines');
+    }
+
+    private function addToBalance(BalanceProjection $balance, float $delta): void
+    {
+        $newQty = round((float) $balance->quantity + $delta, 4);
         if ($newQty < 0) {
             throw new DomainException(sprintf(
                 'Saldo insuficiente no bucket "%s": disponível %s, solicitado %s.',
-                $bucketKey,
-                number_format((float) $projection->quantity, 4, '.', ''),
+                $balance->bucket_key,
+                number_format((float) $balance->quantity, 4, '.', ''),
                 number_format(abs($delta), 4, '.', '')
             ));
         }
 
-        $projection->update([
+        $balance->update([
             'quantity' => number_format($newQty, 4, '.', ''),
-            'version'  => $projection->version + 1,
+            'version'  => $balance->version + 1,
         ]);
-
-        return $projection;
     }
 
     /**
+     * Confere e padroniza só o que o cliente enviou, sem consultar o banco: é o conteúdo do request_hash.
+     *
      * @param array<int, array<string, mixed>> $lines
      * @return array<int, array{product_template_id:int, device_lot_id:?int, serialized_unit_id:?int, quantity:string, uom:string, disposition:?string}>
      */
-    private function validateAndNormalizeLines(array $lines, int $tenantId, bool $enforceLotNotBlocked, ?Carbon $occurredAt): array
+    private function normalizeLines(array $lines): array
     {
         if (empty($lines)) {
             throw new DomainException('A movimentação deve conter ao menos uma linha.');
@@ -406,27 +555,9 @@ class CustodyLedgerService
                 throw new DomainException('Unidade serializada deve possuir quantidade exatamente igual a 1 (BR-002).');
             }
 
-            $lotId = isset($line['device_lot_id']) ? (int) $line['device_lot_id'] : null;
-            if ($lotId !== null) {
-                $lot = DeviceLot::withoutGlobalScope('tenant')->where('tenant_id', $tenantId)->find($lotId);
-                if (!$lot) {
-                    throw new DomainException('Lote não encontrado no escopo do tenant autenticado.');
-                }
-                if ($enforceLotNotBlocked && $lot->isBlockedForDispatch($occurredAt)) {
-                    throw new DomainException("Lote '{$lot->lot_code}' está bloqueado, em quarentena ou vencido e não pode ser movimentado no fluxo normal (BR-005).");
-                }
-            }
-
-            if ($serialId !== null) {
-                $unit = SerializedUnit::withoutGlobalScope('tenant')->where('tenant_id', $tenantId)->find($serialId);
-                if (!$unit) {
-                    throw new DomainException('Unidade serializada não encontrada no escopo do tenant autenticado.');
-                }
-            }
-
             $normalized[] = [
                 'product_template_id' => (int) $line['product_template_id'],
-                'device_lot_id'       => $lotId,
+                'device_lot_id'       => isset($line['device_lot_id']) ? (int) $line['device_lot_id'] : null,
                 'serialized_unit_id'  => $serialId,
                 'quantity'            => number_format($qty, 4, '.', ''),
                 'uom'                 => (string) ($line['uom'] ?? 'EA'),

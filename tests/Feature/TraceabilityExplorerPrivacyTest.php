@@ -21,7 +21,7 @@ class TraceabilityExplorerPrivacyTest extends TestCase
 
     private const SECRETS = ['PACIENTE-SIGILOSO', 'MEDICO-SIGILOSO', 'OBSERVACAO-SIGILOSA', 'sigiloso@example.test'];
 
-    private const FORBIDDEN_KEYS = ['paciente', 'medico', 'observacoes', 'email'];
+    private const FORBIDDEN_KEYS = ['paciente', 'medico', 'observacoes', 'email', 'storage_key', 'storage_disk'];
 
     public static function routes(): array
     {

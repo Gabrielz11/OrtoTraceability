@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Resources\ImportBatchResource;
 use App\Modules\Import\Application\Services\CsvImportService;
 use App\Modules\Import\Domain\Models\ImportBatch;
 use DomainException;
@@ -23,7 +24,7 @@ class ImportController extends Controller
             ->paginate(20);
 
         if ($request->expectsJson()) {
-            return response()->json(['batches' => $batches]);
+            return response()->json(['batches' => $batches->through(fn (ImportBatch $batch) => (new ImportBatchResource($batch))->resolve($request))]);
         }
 
         return view('imports.index', compact('batches'));
@@ -56,7 +57,7 @@ class ImportController extends Controller
         }
 
         if ($request->expectsJson()) {
-            return response()->json(['batch' => $batch], 201);
+            return response()->json(['batch' => (new ImportBatchResource($batch))->resolve($request)], 201);
         }
 
         return redirect()
@@ -69,7 +70,7 @@ class ImportController extends Controller
         $batch->load(['records', 'uploader', 'committer']);
 
         if ($request->expectsJson()) {
-            return response()->json(['batch' => $batch]);
+            return response()->json(['batch' => (new ImportBatchResource($batch))->resolve($request)]);
         }
 
         return view('imports.show', compact('batch'));
@@ -84,7 +85,7 @@ class ImportController extends Controller
         }
 
         if ($request->expectsJson()) {
-            return response()->json(['batch' => $committed], 200);
+            return response()->json(['batch' => (new ImportBatchResource($committed))->resolve($request)], 200);
         }
 
         return redirect()

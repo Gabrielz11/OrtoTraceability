@@ -8,6 +8,7 @@ use App\Modules\Stock\Domain\Models\StockItem;
 use App\Modules\Surgery\Domain\Models\Surgery;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\ServiceProvider;
+use Laravel\Sanctum\Sanctum;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -24,6 +25,11 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // Na API o usuário só é resolvido depois do grupo de middleware; o token é recusado na origem.
+        Sanctum::authenticateAccessTokensUsing(
+            fn ($token, bool $isValid) => $isValid && $token->tokenable?->deactivated_at === null
+        );
+
         Relation::morphMap([
             'material' => Material::class,
             'surgery'  => Surgery::class,

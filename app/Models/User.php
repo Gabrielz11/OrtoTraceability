@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
+use LogicException;
 
 class User extends Authenticatable
 {
@@ -17,6 +18,11 @@ class User extends Authenticatable
 
     protected static function booted(): void
     {
+        // Apagar anularia o ator dos eventos e quebraria a cadeia de hash da trilha de segurança.
+        static::deleting(function () {
+            throw new LogicException('Usuários não são excluídos: use user:deactivate.');
+        });
+
         static::creating(function (User $user) {
             if (empty($user->tenant_id)) {
                 $user->tenant_id = Tenant::ensureDefault()->id;
@@ -61,6 +67,7 @@ class User extends Authenticatable
     {
         return [
             'email_verified_at' => 'datetime',
+            'deactivated_at' => 'datetime',
             'password' => 'hashed',
         ];
     }

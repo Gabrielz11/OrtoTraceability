@@ -225,7 +225,7 @@ class DeterministicAuditEngineService
                 $this->recordOccurrence($run, $findingId, $ev, $inputFingerprint);
             }
 
-            // Fora do resultado geral: só tira de FAIL/UNKNOWN o que as regras não avaliam mais.
+            // Fora do resultado geral: só tira de FAIL/UNKNOWN o que as regras concluíram sem avaliar.
             $notEvaluatedCount = $this->markFindingsNoLongerEvaluated($run, $evaluations, $evaluatedFindingIds, $factsHash);
 
             $overall = $hasFail ? 'FAIL' : ($hasUnknown ? 'UNKNOWN' : 'PASS');
@@ -296,15 +296,18 @@ class DeterministicAuditEngineService
      * Achados da cirurgia cujo sujeito nenhuma regra avaliou nesta execução (ex.: "case" depois que a
      * guia existe, produto com consumo estornado). Como no PASS, current_status não muda.
      *
+     * Regra que devolveu UNKNOWN para "case" não concluiu: os outros achados dela não são tocados.
+     * O last_run_id também fica, porque o painel soma o valor por moeda pela ocorrência dessa execução.
+     *
      * @param  list<int>  $evaluatedFindingIds
      * @return int quantidade de ocorrências gravadas
      */
     private function markFindingsNoLongerEvaluated(AuditRun $run, array $evaluations, array $evaluatedFindingIds, string $factsHash): int
     {
-        $rulesUnknownForCase = [];
+        $inconclusiveRules = [];
         foreach ($evaluations as $ev) {
             if ($ev['subject_key'] === 'case' && $ev['outcome'] === 'UNKNOWN') {
-                $rulesUnknownForCase[$ev['rule_key']] = true;
+                $inconclusiveRules[] = $ev['rule_key'];
             }
         }
 
@@ -312,21 +315,17 @@ class DeterministicAuditEngineService
             ->where('tenant_id', $run->tenant_id)
             ->where('surgery_id', $run->surgery_id)
             ->whereNotIn('id', $evaluatedFindingIds)
+            ->whereNotIn('rule_key', $inconclusiveRules)
             ->orderBy('id')
             ->get();
 
         foreach ($findings as $finding) {
-            $explanation = "O sujeito {$finding->subject_key} deixou de ser avaliado pela regra {$finding->rule_key} com os fatos desta execução.";
-            if (isset($rulesUnknownForCase[$finding->rule_key])) {
-                $explanation .= ' A regra ficou em UNKNOWN para o caso por falta de dados; isto não indica que a divergência foi corrigida.';
-            }
-
             $ev = [
                 'rule_key'    => $finding->rule_key,
                 'subject_key' => $finding->subject_key,
                 'outcome'     => 'NOT_APPLICABLE',
                 'severity'    => 'info',
-                'explanation' => $explanation,
+                'explanation' => "O sujeito {$finding->subject_key} deixou de ser avaliado pela regra {$finding->rule_key} com os fatos desta execução.",
             ];
             $inputFingerprint = $this->inputFingerprint($ev, $factsHash);
 

@@ -218,21 +218,100 @@ class FindingLifecycleTest extends TestCase
         $this->assertPanel(openFail: 0, openUnknown: 0);
     }
 
-    public function test_product_hidden_by_incomplete_data_is_explained_and_the_case_stays_unknown(): void
+    public function test_billed_product_stays_in_fail_while_the_next_invoice_is_incomplete(): void
     {
-        $surgery = $this->caseWithUnauthorizedConsumption();
-        $this->audit($surgery);
-        $finding = $this->finding($surgery, 'AUD-002', 'product:EXTRA');
+        $billing = ['billing_applicable' => true];
+        $surgery = $this->surgery();
+        $this->authorizeCase($surgery);
+        $this->useAtHospital($surgery, 'SCREW', 2);
+        $v1 = $this->bill($surgery, 'SCREW', '5');
+        $this->audit($surgery, $billing);
 
+        $product = $this->finding($surgery, 'AUD-003', 'product:SCREW');
+        $this->assertSame('FAIL', $product->last_outcome);
+        $this->assertPanel(openFail: 1, openUnknown: 0, amounts: ['BRL' => '300.0000']);
+
+        // Fatura seguinte incompleta: a regra não concluiu, então o produto não é tocado.
+        $this->travel(1)->hours();
+        $v2  = $this->bill($surgery, 'SCREW', '5', $v1, 'incomplete');
+        $run = $this->audit($surgery, $billing);
+
+        $this->assertUntouched($product, $run);
+        $case = $this->finding($surgery, 'AUD-003', 'case');
+        $this->assertSame('UNKNOWN', $case->last_outcome);
+        $this->assertSame('FAIL', $product->fresh()->last_outcome);
+        $this->assertPanel(openFail: 1, openUnknown: 1, amounts: ['BRL' => '300.0000']);
+
+        // Dados completos e sem divergência.
+        $this->travel(1)->hours();
+        $this->bill($surgery, 'SCREW', '2', $v2);
+        $run = $this->audit($surgery, $billing);
+
+        $this->assertSame('PASS', $product->fresh()->last_outcome);
+        $this->assertSame('NOT_APPLICABLE', $case->fresh()->last_outcome);
+        $this->assertSame('PASS', $run->overall_outcome);
+        $this->assertPanel(openFail: 0, openUnknown: 0, amounts: []);
+    }
+
+    public function test_consumed_product_stays_in_fail_while_consumption_is_incomplete(): void
+    {
+        $surgery = $this->surgery();
+        $this->authorizeCase($surgery);
+        $this->useAtHospital($surgery, 'SCREW', 6);
+        $this->audit($surgery);
+        $product = $this->finding($surgery, 'AUD-002', 'product:SCREW');
+        $this->assertSame('FAIL', $product->last_outcome);
+
+        $this->travel(1)->hours();
         $run = $this->audit($surgery, ['consumption_complete' => false]);
 
-        $this->assertSame('NOT_APPLICABLE', $finding->fresh()->last_outcome);
-        $this->assertStringContainsString(
-            'não indica que a divergência foi corrigida',
-            $run->occurrences->where('finding_id', $finding->id)->sole()->explanation
-        );
-        $this->assertSame('UNKNOWN', $this->finding($surgery, 'AUD-002', 'case')->last_outcome);
+        $this->assertUntouched($product, $run);
+        $case = $this->finding($surgery, 'AUD-002', 'case');
+        $this->assertSame('UNKNOWN', $case->last_outcome);
         $this->assertSame('UNKNOWN', $run->overall_outcome);
+        // UNKNOWN de "case" em AUD-002 e AUD-004.
+        $this->assertPanel(openFail: 1, openUnknown: 2);
+
+        $this->travel(1)->hours();
+        $this->authorizeCase($surgery, 6);
+        $run = $this->audit($surgery);
+
+        $this->assertSame('PASS', $product->fresh()->last_outcome);
+        $this->assertSame('NOT_APPLICABLE', $case->fresh()->last_outcome);
+        $this->assertSame('PASS', $run->overall_outcome);
+        $this->assertPanel(openFail: 0, openUnknown: 0);
+    }
+
+    public function test_product_in_unknown_is_also_kept_while_the_rule_has_no_data(): void
+    {
+        $billing = ['billing_applicable' => true];
+        $surgery = $this->surgery();
+        $this->authorizeCase($surgery);
+        $this->useAtHospital($surgery, 'SCREW', 2);
+        $v1 = $this->bill($surgery, 'SCREW', '1', currencies: ['BRL', 'USD']);
+        $this->audit($surgery, $billing);
+        $product = $this->finding($surgery, 'AUD-003', 'product:SCREW');
+        $this->assertSame('UNKNOWN', $product->last_outcome);
+
+        $this->travel(1)->hours();
+        $this->bill($surgery, 'SCREW', '1', $v1, 'incomplete');
+        $run = $this->audit($surgery, $billing);
+
+        $this->assertUntouched($product, $run);
+    }
+
+    public function test_rule_not_applicable_to_the_case_releases_its_products(): void
+    {
+        $surgery = $this->caseWithUnauthorizedConsumption();
+        $this->bill($surgery, 'EXTRA', '3');
+        $this->audit($surgery, ['billing_applicable' => true]);
+        $product = $this->finding($surgery, 'AUD-003', 'product:EXTRA');
+        $this->assertSame('FAIL', $product->last_outcome);
+
+        $this->travel(1)->hours();
+        $this->audit($surgery, ['billing_applicable' => false]);
+
+        $this->assertSame('NOT_APPLICABLE', $product->fresh()->last_outcome);
     }
 
     public function test_subject_no_longer_evaluated_keeps_the_review_status(): void
@@ -343,7 +422,7 @@ class FindingLifecycleTest extends TestCase
         return $surgery;
     }
 
-    private function authorizeCase(Surgery $surgery): void
+    private function authorizeCase(Surgery $surgery, int $quantity = 4): void
     {
         $service = app(AuthorizationService::class);
         $auth = $service->store($surgery, [
@@ -354,7 +433,7 @@ class FindingLifecycleTest extends TestCase
             'product_template_id'   => $this->catalog['SCREW']['product']->id,
             'codigo_produto'        => 'SCREW',
             'descricao_produto'     => 'Produto SCREW',
-            'quantidade_autorizada' => 4,
+            'quantidade_autorizada' => $quantity,
             'coberto'               => true,
         ]]);
         $service->confirm($auth, 'complete', now()->utc());
@@ -381,17 +460,42 @@ class FindingLifecycleTest extends TestCase
         }
     }
 
-    private function bill(Surgery $surgery, string $code, string $quantity, ?BillingObservation $supersedes = null): BillingObservation
-    {
-        return app(BillingObservationService::class)->recordRevision($surgery, "FAT-FL-{$surgery->id}", [[
+    /** @param list<string> $currencies uma linha de cobrança por moeda */
+    private function bill(
+        Surgery $surgery,
+        string $code,
+        string $quantity,
+        ?BillingObservation $supersedes = null,
+        string $completeness = 'complete',
+        array $currencies = ['BRL'],
+    ): BillingObservation {
+        $lines = array_map(fn (string $currency) => [
             'product_template_id' => $this->catalog[$code]['product']->id,
             'product_ref'         => $code,
-            'business_line_key'   => "BL-{$code}",
+            'business_line_key'   => "BL-{$code}-{$currency}",
             'quantity'            => $quantity,
             'uom'                 => 'EA',
             'unit_price'          => '100.00',
-            'currency'            => 'BRL',
-        ]], supersedes: $supersedes, revisionReason: $supersedes ? 'Produto cobrado por engano.' : null, observedAt: now()->utc());
+            'currency'            => $currency,
+        ], $currencies);
+
+        return app(BillingObservationService::class)->recordRevision(
+            $surgery,
+            "FAT-FL-{$surgery->id}",
+            $lines,
+            completenessStatus: $completeness,
+            supersedes: $supersedes,
+            revisionReason: $supersedes ? 'Revisão da fatura.' : null,
+            observedAt: now()->utc(),
+        );
+    }
+
+    /** O achado continua como estava antes da execução, sem ocorrência nela. */
+    private function assertUntouched(Finding $before, AuditRun $run): void
+    {
+        $fields = ['current_status', 'last_outcome', 'severity', 'last_run_id', 'last_input_fingerprint', 'reopened_count'];
+        $this->assertSame($before->only($fields), $before->fresh()->only($fields));
+        $this->assertFalse(FindingOccurrence::where('audit_run_id', $run->id)->where('finding_id', $before->id)->exists());
     }
 
     private function audit(Surgery $surgery, array $policy = []): AuditRun

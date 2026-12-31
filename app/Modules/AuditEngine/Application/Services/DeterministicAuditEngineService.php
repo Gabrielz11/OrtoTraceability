@@ -81,7 +81,13 @@ class DeterministicAuditEngineService
         $snapshot     = $this->captureSnapshot($surgery, $refTime, $effectivePolicy);
         $snapshotHash = hash('sha256', json_encode($snapshot, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
 
-        return DB::transaction(function () use ($tenantId, $surgery, $trigger, $refTime, $snapshot, $snapshotHash, $effectivePolicy) {
+        // A impressão digital do achado identifica os fatos; o instante da auditoria não é um fato.
+        $factsHash = hash('sha256', json_encode(
+            array_diff_key($snapshot, ['reference_time' => true]),
+            JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+        ));
+
+        return DB::transaction(function () use ($tenantId, $surgery, $trigger, $refTime, $snapshot, $snapshotHash, $factsHash, $effectivePolicy) {
             $run = AuditRun::create([
                 'tenant_id'           => $tenantId,
                 'surgery_id'          => $surgery->id,
@@ -110,6 +116,7 @@ class DeterministicAuditEngineService
 
             $hasFail    = false;
             $hasUnknown = false;
+            $evaluatedFindingIds = [];
 
             foreach ($evaluations as $ev) {
                 if ($ev['outcome'] === 'FAIL') {
@@ -120,15 +127,7 @@ class DeterministicAuditEngineService
 
                 $findingId = null;
                 $stableKey = sprintf('t:%d|c:%d|r:%s|s:%s', $tenantId, $surgery->id, $ev['rule_key'], $ev['subject_key']);
-                $inputFingerprint = hash('sha256', json_encode([
-                    'rule'    => $ev['rule_key'],
-                    'subject' => $ev['subject_key'],
-                    'exp'     => $ev['expected_value'] ?? null,
-                    'obs'     => $ev['observed_value'] ?? null,
-                    'delta'   => $ev['delta_value'] ?? null,
-                    'missing' => $ev['missing_inputs'] ?? [],
-                    'snap'    => $snapshotHash,
-                ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+                $inputFingerprint = $this->inputFingerprint($ev, $factsHash);
 
                 // Cria ou atualiza Finding estável (sem duplicação em reexecuções — AT-21)
                 // e reabre automaticamente quando novos fatos invalidam resolução/exceção (AT-25 / BR-025)
@@ -219,27 +218,15 @@ class DeterministicAuditEngineService
                     }
                 }
 
-                FindingOccurrence::create([
-                    'tenant_id'         => $tenantId,
-                    'audit_run_id'      => $run->id,
-                    'finding_id'        => $findingId,
-                    'rule_key'          => $ev['rule_key'],
-                    'rule_version'      => self::RULE_SET_VERSION,
-                    'subject_key'       => $ev['subject_key'],
-                    'outcome'           => $ev['outcome'],
-                    'severity'          => $ev['severity'],
-                    'expected_value'    => $ev['expected_value'] ?? null,
-                    'observed_value'    => $ev['observed_value'] ?? null,
-                    'delta_value'       => $ev['delta_value'] ?? null,
-                    'unit'              => $ev['unit'] ?? null,
-                    'potential_amount'  => $ev['potential_amount'] ?? null,
-                    'currency'          => $ev['currency'] ?? null,
-                    'evidence_refs'     => $ev['evidence_refs'] ?? [],
-                    'missing_inputs'    => $ev['missing_inputs'] ?? [],
-                    'explanation'       => $ev['explanation'],
-                    'input_fingerprint' => $inputFingerprint,
-                ]);
+                if ($findingId !== null) {
+                    $evaluatedFindingIds[] = $findingId;
+                }
+
+                $this->recordOccurrence($run, $findingId, $ev, $inputFingerprint);
             }
+
+            // Fora do resultado geral: só tira de FAIL/UNKNOWN o que as regras concluíram sem avaliar.
+            $notEvaluatedCount = $this->markFindingsNoLongerEvaluated($run, $evaluations, $evaluatedFindingIds, $factsHash);
 
             $overall = $hasFail ? 'FAIL' : ($hasUnknown ? 'UNKNOWN' : 'PASS');
 
@@ -259,13 +246,99 @@ class DeterministicAuditEngineService
                     'rule_set_version'    => self::RULE_SET_VERSION,
                     'input_snapshot_hash' => $snapshotHash,
                     'overall_outcome'     => $overall,
-                    'occurrences_count'   => count($evaluations),
+                    'occurrences_count'   => count($evaluations) + $notEvaluatedCount,
                 ],
                 tenantId: $tenantId,
             );
 
             return $run->load('occurrences');
         });
+    }
+
+    private function inputFingerprint(array $ev, string $factsHash): string
+    {
+        return hash('sha256', json_encode([
+            'rule'    => $ev['rule_key'],
+            'subject' => $ev['subject_key'],
+            'exp'     => $ev['expected_value'] ?? null,
+            'obs'     => $ev['observed_value'] ?? null,
+            'delta'   => $ev['delta_value'] ?? null,
+            'missing' => $ev['missing_inputs'] ?? [],
+            'snap'    => $factsHash,
+        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    }
+
+    private function recordOccurrence(AuditRun $run, ?int $findingId, array $ev, string $inputFingerprint): void
+    {
+        FindingOccurrence::create([
+            'tenant_id'         => $run->tenant_id,
+            'audit_run_id'      => $run->id,
+            'finding_id'        => $findingId,
+            'rule_key'          => $ev['rule_key'],
+            'rule_version'      => self::RULE_SET_VERSION,
+            'subject_key'       => $ev['subject_key'],
+            'outcome'           => $ev['outcome'],
+            'severity'          => $ev['severity'],
+            'expected_value'    => $ev['expected_value'] ?? null,
+            'observed_value'    => $ev['observed_value'] ?? null,
+            'delta_value'       => $ev['delta_value'] ?? null,
+            'unit'              => $ev['unit'] ?? null,
+            'potential_amount'  => $ev['potential_amount'] ?? null,
+            'currency'          => $ev['currency'] ?? null,
+            'evidence_refs'     => $ev['evidence_refs'] ?? [],
+            'missing_inputs'    => $ev['missing_inputs'] ?? [],
+            'explanation'       => $ev['explanation'],
+            'input_fingerprint' => $inputFingerprint,
+        ]);
+    }
+
+    /**
+     * Achados da cirurgia cujo sujeito nenhuma regra avaliou nesta execução (ex.: "case" depois que a
+     * guia existe, produto com consumo estornado). Como no PASS, current_status não muda.
+     *
+     * Regra que devolveu UNKNOWN para "case" não concluiu: os outros achados dela não são tocados.
+     * O last_run_id também fica, porque o painel soma o valor por moeda pela ocorrência dessa execução.
+     *
+     * @param  list<int>  $evaluatedFindingIds
+     * @return int quantidade de ocorrências gravadas
+     */
+    private function markFindingsNoLongerEvaluated(AuditRun $run, array $evaluations, array $evaluatedFindingIds, string $factsHash): int
+    {
+        $inconclusiveRules = [];
+        foreach ($evaluations as $ev) {
+            if ($ev['subject_key'] === 'case' && $ev['outcome'] === 'UNKNOWN') {
+                $inconclusiveRules[] = $ev['rule_key'];
+            }
+        }
+
+        $findings = Finding::withoutGlobalScope('tenant')
+            ->where('tenant_id', $run->tenant_id)
+            ->where('surgery_id', $run->surgery_id)
+            ->whereNotIn('id', $evaluatedFindingIds)
+            ->whereNotIn('rule_key', $inconclusiveRules)
+            ->orderBy('id')
+            ->get();
+
+        foreach ($findings as $finding) {
+            $ev = [
+                'rule_key'    => $finding->rule_key,
+                'subject_key' => $finding->subject_key,
+                'outcome'     => 'NOT_APPLICABLE',
+                'severity'    => 'info',
+                'explanation' => "O sujeito {$finding->subject_key} deixou de ser avaliado pela regra {$finding->rule_key} com os fatos desta execução.",
+            ];
+            $inputFingerprint = $this->inputFingerprint($ev, $factsHash);
+
+            $finding->update([
+                'last_outcome'           => 'NOT_APPLICABLE',
+                'last_run_id'            => $run->id,
+                'last_input_fingerprint' => $inputFingerprint,
+            ]);
+
+            $this->recordOccurrence($run, $finding->id, $ev, $inputFingerprint);
+        }
+
+        return $findings->count();
     }
 
     private function captureSnapshot(Surgery $surgery, Carbon $refTime, array $policy): array

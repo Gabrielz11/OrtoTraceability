@@ -59,8 +59,13 @@ class AuthorizationService
 
     public function removeItem(AuthorizationItem $item): void
     {
+        // A guia é filtrada por tenant: não encontrada é recusa, nunca permissão.
         $authorization = $item->authorization;
-        if ($authorization && !$authorization->isEditable()) {
+        if (!$authorization) {
+            throw new DomainException('Autorização do item não encontrada.');
+        }
+
+        if (!$authorization->isEditable()) {
             throw new DomainException('Não é possível remover itens de uma autorização confirmada. Crie uma nova revisão (BR-011).');
         }
 

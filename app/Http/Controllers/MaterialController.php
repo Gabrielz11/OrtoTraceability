@@ -9,6 +9,7 @@ use App\Modules\Material\Domain\Events\MaterialDiscarded;
 use App\Modules\Material\Domain\Events\MaterialReturned;
 use App\Modules\Material\Domain\Events\MaterialUsed;
 use App\Modules\Material\Domain\Models\Material;
+use App\Support\TenantRule;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Event;
 
@@ -108,7 +109,7 @@ class MaterialController extends Controller
     {
         $validated = $request->validate([
             'status' => 'required|in:em_estoque,reservado,implantado_usado,descartado,devolvido_ao_fornecedor',
-            'surgery_id' => 'nullable|exists:surgeries,id',
+            'surgery_id' => ['nullable', TenantRule::exists('surgeries', softDeletes: true)],
             'observacoes' => 'nullable|string',
         ]);
 

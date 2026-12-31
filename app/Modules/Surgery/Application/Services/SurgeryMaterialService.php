@@ -232,8 +232,13 @@ class SurgeryMaterialService
             ->first()
             ?->pivot;
 
+        // Sem o pivot não há como saber se o material está na guia.
+        if (!$pivot) {
+            throw new DomainException('Material não está vinculado a esta cirurgia.');
+        }
+
         $justificativa = $justificativaUso !== null ? trim($justificativaUso) : null;
-        $foraDaGuia = $pivot && $pivot->dentro_autorizacao !== null && !(bool) $pivot->dentro_autorizacao;
+        $foraDaGuia = $pivot->dentro_autorizacao !== null && !(bool) $pivot->dentro_autorizacao;
 
         if ($foraDaGuia && empty($justificativa)) {
             throw new DomainException('Este material está fora da autorização do convênio. Informe o disclaimer / justificativa médica para confirmar o uso.');

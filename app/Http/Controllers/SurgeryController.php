@@ -17,6 +17,7 @@ use App\Modules\Stock\Domain\Models\StockItem;
 use App\Modules\Surgery\Application\Services\SurgeryMaterialService;
 use App\Modules\Surgery\Application\Services\SurgeryService;
 use App\Modules\Surgery\Domain\Models\Surgery;
+use App\Support\TenantRule;
 use DomainException;
 use Illuminate\Http\Request;
 
@@ -170,7 +171,7 @@ class SurgeryController extends Controller
 
     public function linkMaterial(Request $request, Surgery $surgery)
     {
-        $request->validate(['material_id' => 'required|exists:material_items,id']);
+        $request->validate(['material_id' => ['required', TenantRule::exists('material_items', softDeletes: true)]]);
         $material = Material::findOrFail($request->material_id);
 
         try {
@@ -183,7 +184,7 @@ class SurgeryController extends Controller
 
     public function linkStockItem(Request $request, Surgery $surgery)
     {
-        $request->validate(['stock_item_id' => 'required|exists:stock_items,id']);
+        $request->validate(['stock_item_id' => ['required', TenantRule::exists('stock_items', softDeletes: true)]]);
         $stockItem = StockItem::with('productTemplate')->findOrFail($request->stock_item_id);
 
         try {

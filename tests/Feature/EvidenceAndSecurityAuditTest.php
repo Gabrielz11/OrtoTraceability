@@ -7,6 +7,7 @@ use App\Modules\Evidence\Application\Services\EvidenceService;
 use App\Modules\Evidence\Application\Services\SecurityAuditService;
 use App\Modules\Evidence\Domain\Models\SecurityAuditEvent;
 use App\Modules\Identity\Domain\Models\Tenant;
+use App\Modules\Surgery\Domain\Models\Surgery;
 use DomainException;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -66,11 +67,12 @@ class EvidenceAndSecurityAuditTest extends TestCase
         }
 
         // 2) Upload válido via endpoint autenticado
+        $surgery = Surgery::factory()->create();
         $file = UploadedFile::fake()->createWithContent('guia_autorizacao.txt', "Guia sintetica OT-DEMO-001\nItem: SCREW x6");
         $uploadRes = $this->postJson(route('evidence.store'), [
             'file'        => $file,
             'entity_type' => 'surgery',
-            'entity_id'   => 1,
+            'entity_id'   => $surgery->id,
             'link_type'   => 'authorization_doc',
         ]);
         $uploadRes->assertCreated();

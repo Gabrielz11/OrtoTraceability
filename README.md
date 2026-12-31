@@ -64,9 +64,9 @@ The table below distinguishes between **implemented and test-verified** capabili
 |---|---|---|
 | **Multi-tenant isolation & RBAC** (`P0-01`) | Implemented & Verified | `tenants`, `BelongsToTenant` global scope, `RequireRole` (`admin`, `instrumentator`, `auditor`), Laravel Sanctum API auth, tenant-scoped dashboard cache, queue listeners, and Artisan commands (`TenantIsolationTest`, `RbacAndApiSecurityTest`). |
 | **Catalog, organizations, locations, lots & serials** (`P0-02`) | Implemented; verified at service level only (no HTTP test) | `ProductTemplate` (UDI-DI), `StockItem` (UDI-PI), `Organization`, `Location` (`warehouse`, `transit`, `hospital_case`, `return_inspection`, `quarantine`), `DeviceLot` (unique per tenant+product+lot), `SerializedUnit` (unique per tenant+product+namespace+serial) (`TraceabilityLedgerTest`). |
-| **Append-only custody ledger, projections & idempotency** (`P0-03`) | Implemented; verified at service level only (no HTTP test) | `CustodyLedgerService`, `custody_events`, `movement_lines`, `balance_projections` with deterministic `SELECT ... FOR UPDATE` lock ordering, `idempotency_records` with SHA-256 request hashing, SQL append-only/non-negative triggers, and real multi-process MySQL 8.0 concurrency verification (`MySqlConcurrencyTest`, `PersistenceAndConcurrencyTest`). |
+| **Append-only custody ledger, projections & idempotency** (`P0-03`) | Implemented; verified at service level only (no HTTP test) | `CustodyLedgerService`, `custody_events`, `movement_lines`, `balance_projections` with deterministic `SELECT ... FOR UPDATE` lock ordering, `idempotency_records` with SHA-256 request hashing, SQL append-only/non-negative triggers, and real multi-process MySQL 8.0 concurrency verification (`MySqlConcurrencyTest`, `MySqlLedgerConcurrencyTest`, `LedgerIdempotencyTest`, `PersistenceAndConcurrencyTest`). |
 | **Versioned authorizations & `UNKNOWN` handling** (`P0-04`) | Implemented; verified at service level only (no HTTP test) | `AuthorizationService` with `revision`, `supersedes_id`, `document_state`, `completeness_status`, immutable confirmed revisions, point-in-time snapshot lookup, and explicit `UNKNOWN` / `NOT_APPLICABLE` outcomes (`AuthorizationRevisionTest`). |
-| **Dispatch, partial receipt, consumption & return/reversal workflows** (`P0-05`, `P0-06`) | Implemented at service level; not yet available in the UI | `CaseCustodyWorkflowService`: `dispatchToCase`, `receiveAtHospital` (partial/full), `recordConsumption` (bounded by custody, single-use serial enforcement, separated dispositions), `recordReturn`, `inspectReturn` (approved → `available`, damaged → `quarantine`), `cancelSurgeryPreservingCustody`, and `reverseEvent` (`CaseCustodyAndReversalTest`). |
+| **Dispatch, partial receipt, consumption & return/reversal workflows** (`P0-05`, `P0-06`) | Implemented at service level; not yet available in the UI | `CaseCustodyWorkflowService`: `dispatchToCase`, `receiveAtHospital` (partial/full), `recordConsumption` / `recordOutcome` (bounded by the custody of that surgery, single-use serial enforcement, separated dispositions, justification required for blocked, quarantined or expired lots), `recordReturn`, `inspectReturn` (approved → `available`; damaged, blocked or expired → `quarantine`), `cancelSurgeryPreservingCustody`, and `reverseEvent` (`CaseCustodyAndReversalTest`, `CaseScopedCustodyTest`, `ConsumptionOutcomeTest`, `LotExceptionConsumptionTest`). |
 | **Private evidence management & hash-chained security audit** (`P0-07`) | Implemented & Verified | `EvidenceService` (private local storage, server-side SHA-256 on store & retrieve, extension/MIME allowlist, path-traversal and executable payload blocking), `SecurityAuditService` (deterministic SHA-256 hash chain per tenant/stream with head-row locking and PHI redaction), `EvidenceController` (`EvidenceAndSecurityAuditTest`). |
 | **Observed/simulated billing revisions** (`P0-08`) | Implemented & Verified | `BillingObservationService`, `billing_observations`, `billing_observation_lines` with strict `BCMath` decimal arithmetic (zero floats), explicit ISO-4217 currency, `credit_reversal` lines, `supersedes_id`, and persisted `null` vs. `0.0000` distinction (`BillingObservationTest`). |
 | **Deterministic audit engine (`AUD-001`–`AUD-010`)** (`P0-09`) | Implemented & Verified | `DeterministicAuditEngineService`, `rule_versions`, `audit_runs`, `findings`, `finding_occurrences` over immutable snapshots with explicit `reference_time`, deterministic re-execution without duplicate findings, and full `PASS` / `FAIL` / `UNKNOWN` / `NOT_APPLICABLE` classification (`DeterministicAuditEngineIntegratedTest`). |
@@ -111,9 +111,9 @@ stateDiagram-v2
 All custody changes flow through [`CustodyLedgerService`](app/Modules/Traceability/Application/Services/CustodyLedgerService.php) and [`CaseCustodyWorkflowService`](app/Modules/Traceability/Application/Services/CaseCustodyWorkflowService.php):
 
 1. **Append-only movement ledger**: every physical movement inserts an immutable `CustodyEvent` and its associated `MovementLine` records (`receipt`, `transfer`, `dispatch`, `receive`, `consume`, `discard`, `return`, `inspect_approve`, `inspect_quarantine`, `reversal`).
-2. **Derived balance projections**: `balance_projections` stores current quantities per deterministic `bucket_key` (`t:{tenant}|p:{product}|l:{lot}|s:{serial}|loc:{location}|st:{custody_state}`). Balances are never edited directly via CRUD.
-3. **Concurrency and deadlock prevention**: transfers acquire `SELECT ... FOR UPDATE` row locks in deterministic lexicographical order of `bucket_key` inside a database transaction, preventing deadlocks and negative balances under concurrent requests (verified in MySQL 8.0 via `AT-05`).
-4. **Idempotency with conflict detection**: critical commands accept an `Idempotency-Key` stored in `idempotency_records` with a SHA-256 `request_hash`. Replaying the same key and payload returns the original event without duplicating movements; reusing the same key with a different payload raises `IdempotencyConflictException`.
+2. **Derived balance projections**: `balance_projections` stores current quantities per deterministic `bucket_key` (`t:{tenant}|p:{product}|l:{lot}|s:{serial}|loc:{location}|st:{custody_state}`). The case states (`in_transit`, `case_custody`, `return_inspection`, `consumed`, `discarded`) belong to one surgery and add `|c:{surgery}`. Balances are never edited directly via CRUD; `php artisan custody:rebuild-projections` recreates them from the events.
+3. **Concurrency and deadlock prevention**: every movement locks, in a fixed order, the tenant, the idempotency record, the reversed event, the surgery, the lots, the serials and then all balance rows sorted by `bucket_key`, preventing deadlocks and negative balances under concurrent requests (verified in MySQL 8.0 via `AT-05` and `MySqlLedgerConcurrencyTest`).
+4. **Idempotency with conflict detection**: critical commands accept an `Idempotency-Key` stored in `idempotency_records` with a SHA-256 `request_hash`. The key is checked before lot, serial, surgery or reversal validation, so replaying the same key and payload returns the original event without duplicating movements, even if those changed since; reusing the same key with a different payload raises `IdempotencyConflictException`.
 5. **Mathematical reconstruction**: `CustodyLedgerService::reconstructBalances($tenantId)` replays the entire append-only ledger from scratch and verifies zero drift against `balance_projections`.
 6. **Compensating reversals**: correcting a confirmed event creates a new `reversal` event linked via `reversal_of_event_id`. Reversals are rejected if the original event was already reversed or if subsequent events have already consumed/moved the target bucket balance.
 7. **Post-dispatch cancellation**: cancelling a surgical case after dispatch never erases custody; it preserves balances and explicitly reports pending quantities still in `in_transit` or `case_custody`.
@@ -288,6 +288,13 @@ The first start seeds the demo data, including the official acceptance scenario 
 | `auditor@demo.com` | Auditor | A |
 | `admin.b@demo.com` | Admin | B |
 
+**Deactivating accounts.** Users are never deleted, because custody and security events point to them. A deactivated account cannot log in, loses its sessions and API tokens, and can be reactivated. The last active admin of a tenant cannot be deactivated:
+
+```bash
+docker compose exec app php artisan user:deactivate someone@demo.com
+docker compose exec app php artisan user:activate someone@demo.com
+```
+
 **Resetting the local demo database.** This erases every record in the database. It only runs with `APP_ENV=local` and asks you to type the database name:
 
 ```bash
@@ -317,7 +324,7 @@ Pages are rendered with the Vite build, so run `npm run build` once before the s
 ```bash
 php artisan test
 ```
-*Latest verified result*: **102 passed (602 assertions), 0 failed, 1 skipped** (`AT-05` requires MySQL).
+*Latest verified result*: **150 passed (771 assertions), 0 failed, 7 skipped** (the concurrency tests require MySQL).
 
 ### Full Suite Including Real Concurrency (`AT-05`) on Dedicated MySQL 8.0
 Start the isolated `mysql_test` container (`tmpfs`, no access to development data) and run PHPUnit with `phpunit.mysql.xml`:
@@ -326,7 +333,7 @@ Start the isolated `mysql_test` container (`tmpfs`, no access to development dat
 docker compose up -d --wait mysql_test
 php vendor/phpunit/phpunit/phpunit -c phpunit.mysql.xml
 ```
-*Latest verified result*: **103 tests, 612 assertions, 0 failures, 0 skipped**.
+*Latest verified result*: **157 tests, 797 assertions, 0 failures, 0 skipped**.
 
 ### Browser Smoke Test
 Uses its own disposable SQLite database and checks the kiosk and the main layout in Chromium:

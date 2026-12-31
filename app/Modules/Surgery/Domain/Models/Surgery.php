@@ -69,8 +69,17 @@ class Surgery extends Model
         return $this->hasMany(Authorization::class)->orderBy('revision');
     }
 
+    /** A guia vigente. O rascunho mais novo só aparece enquanto não houver nenhuma confirmada. */
     public function authorization(): HasOne
     {
-        return $this->hasOne(Authorization::class)->latestOfMany('revision');
+        return $this->hasOne(Authorization::class)->ofMany(['revision' => 'max'], fn ($query) => $query
+            ->where(fn ($eligible) => $eligible
+                ->where('authorizations.document_state', 'confirmed')
+                ->orWhere(fn ($draft) => $draft
+                    ->where('authorizations.document_state', 'draft')
+                    ->whereNotExists(fn ($confirmed) => $confirmed
+                        ->from('authorizations as vigente')
+                        ->whereColumn('vigente.surgery_id', 'authorizations.surgery_id')
+                        ->where('vigente.document_state', 'confirmed')))));
     }
 }

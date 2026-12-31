@@ -436,7 +436,7 @@ class FindingLifecycleTest extends TestCase
             'quantidade_autorizada' => $quantity,
             'coberto'               => true,
         ]]);
-        $service->confirm($auth, 'complete', now()->utc());
+        $service->confirm($auth, 'complete', now()->utc(), 'Complemento da guia');
     }
 
     private function useAtHospital(Surgery $surgery, string $code, int $quantity): void

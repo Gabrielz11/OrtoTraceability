@@ -2,6 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Resources\FindingResolutionResource;
+use App\Http\Resources\FindingResource;
+use App\Http\Resources\FindingReviewDecisionResource;
 use App\Modules\AuditEngine\Application\Services\FindingReviewService;
 use App\Modules\AuditEngine\Domain\Models\Finding;
 use App\Modules\AuditEngine\Domain\Models\FindingResolution;
@@ -56,7 +59,7 @@ class FindingController extends Controller
         if ($request->expectsJson()) {
             return response()->json([
                 'summary'  => $summary,
-                'findings' => $findings,
+                'findings' => $findings->through(fn (Finding $finding) => (new FindingResource($finding))->resolve($request)),
             ]);
         }
 
@@ -79,7 +82,7 @@ class FindingController extends Controller
 
         if ($request->expectsJson()) {
             return response()->json([
-                'finding' => $finding,
+                'finding' => (new FindingResource($finding))->resolve($request),
             ]);
         }
 
@@ -99,7 +102,7 @@ class FindingController extends Controller
         }
 
         if ($request->expectsJson()) {
-            return response()->json(['finding' => $updated], 200);
+            return response()->json(['finding' => (new FindingResource($updated))->resolve($request)], 200);
         }
 
         return back()->with('success', 'Investigação iniciada para o achado #' . $finding->id . '.');
@@ -134,7 +137,7 @@ class FindingController extends Controller
         }
 
         if ($request->expectsJson()) {
-            return response()->json(['resolution' => $resolution], 201);
+            return response()->json(['resolution' => (new FindingResolutionResource($resolution))->resolve($request)], 201);
         }
 
         return back()->with('success', 'Proposta de resolução registrada e encaminhada para revisão independente.');
@@ -163,7 +166,7 @@ class FindingController extends Controller
         }
 
         if ($request->expectsJson()) {
-            return response()->json(['decision' => $decision], 200);
+            return response()->json(['decision' => (new FindingReviewDecisionResource($decision))->resolve($request)], 200);
         }
 
         return back()->with('success', 'Revisão registrada com sucesso (' . $validated['decision'] . ').');

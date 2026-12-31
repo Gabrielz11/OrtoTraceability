@@ -253,10 +253,7 @@ class SurgeryMaterialService
                     'rule_name'   => 'MaterialOutsideAuthorizationRule',
                     'severity'    => 'warning',
                     'message'     => 'Material utilizado fora da autorização do convênio com justificativa médica: ' . $justificativa,
-                    'context'     => [
-                        'justificativa_uso' => $justificativa,
-                        'plano_saude'       => $surgery->plano_saude ?? $surgery->authorization?->plano_saude,
-                    ],
+                    'context'     => ['justificativa_uso' => $justificativa],
                     'status'      => 'open',
                     'occurred_at' => now(),
                 ]);

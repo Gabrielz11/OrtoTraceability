@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Modules\Surgery\Domain\Models\Surgery;
 use App\Modules\Traceability\Domain\Models\BalanceProjection;
 use App\Modules\Traceability\Domain\Models\CustodyEvent;
 use App\Modules\Traceability\Domain\Models\DeviceLot;
@@ -154,6 +155,44 @@ class MySqlLedgerConcurrencyTest extends TestCase
         $this->assertSame('READY OK', $first->getOutput(), $this->describe($first));
         $this->assertSame('READY OK', $second->getOutput(), $this->describe($second));
         $this->assertTrue($this->ledger->reconstructBalances($this->tenant->id)['consistent']);
+    }
+
+    /** Ajuste 3d: exclusão e cancelamento esperam o movimento em andamento e enxergam o que ele gravou. */
+    public function test_delete_and_cancel_wait_for_a_running_movement_and_see_it(): void
+    {
+        $this->stock(5);
+        $this->workflow->dispatchToCase($this->surgery, $this->warehouse, $this->transit, $this->lines(1));
+
+        $run = function (string $action) {
+            $surgery = $this->makeSurgery();
+            $this->lockBalance($this->warehouse->id, 'available');
+
+            $movement = $this->child($this->user->id, sprintf(
+                '$surgery = App\Modules\Surgery\Domain\Models\Surgery::find(%d); '
+                . '$from = App\Modules\Traceability\Domain\Models\Location::find(%d); $to = App\Modules\Traceability\Domain\Models\Location::find(%d); '
+                . '$workflow->dispatchToCase($surgery, $from, $to, [["product_template_id" => %d, "device_lot_id" => %d, "quantity" => 1]]); echo "OK";',
+                $surgery->id, $this->warehouse->id, $this->transit->id, $this->product->id, $this->lot->id
+            ));
+            $other = $this->child($this->user->id, "\$surgery = App\\Modules\\Surgery\\Domain\\Models\\Surgery::find({$surgery->id}); {$action}");
+
+            $movement->start();
+            sleep(2);
+            $other->start();
+            sleep(2);
+            DB::commit();
+            $movement->wait();
+            $other->wait();
+            $this->assertSame('OK', $movement->getOutput(), $this->describe($movement));
+
+            return [$surgery, $other];
+        };
+
+        [$surgery, $delete] = $run('app(App\Modules\Surgery\Application\Services\SurgeryService::class)->delete($surgery); echo "OK";');
+        $this->assertStringStartsWith('ERR:DomainException', $delete->getOutput(), $this->describe($delete));
+        $this->assertNull(Surgery::find($surgery->id)->deleted_at);
+
+        [, $cancel] = $run('echo "OK:" . $workflow->cancelSurgeryPreservingCustody($surgery, "Teste")["pending_in_transit"];');
+        $this->assertSame('OK:1', $cancel->getOutput(), $this->describe($cancel));
     }
 
     /** Ajuste 4a: enquanto a reconstrução segura o tenant, nenhum movimento entra. */

@@ -7,6 +7,7 @@ use App\Modules\Surgery\Domain\Events\SurgeryCompleted;
 use App\Modules\Surgery\Domain\Events\SurgeryCreated;
 use App\Modules\Surgery\Domain\Events\SurgeryUpdated;
 use App\Modules\Surgery\Domain\Models\Surgery;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 
 class SurgeryService
@@ -32,7 +33,11 @@ class SurgeryService
         $oldStatus = $surgery->status;
         $before = array_intersect_key($surgery->getOriginal(), $data);
 
-        $surgery->update($data);
+        // Mudança de status (inclusive cancelamento) espera os movimentos em andamento no caso.
+        DB::transaction(function () use ($surgery, $data) {
+            Surgery::whereKey($surgery->id)->lockForUpdate()->first();
+            $surgery->update($data);
+        }, 3);
 
         $after = $surgery->getChanges();
 
@@ -74,6 +79,10 @@ class SurgeryService
 
     public function delete(Surgery $surgery): void
     {
-        $surgery->delete();
+        // O lock exclusivo impede que um movimento entre depois da conferência feita pelo model.
+        DB::transaction(function () use ($surgery) {
+            Surgery::whereKey($surgery->id)->lockForUpdate()->first();
+            $surgery->delete();
+        }, 3);
     }
 }

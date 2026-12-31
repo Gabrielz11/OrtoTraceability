@@ -8,6 +8,7 @@ use App\Modules\Traceability\Domain\Models\CustodyEvent;
 use App\Modules\Traceability\Domain\Models\Location;
 use DomainException;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 /**
  * End-to-end case custody workflow over CustodyLedgerService (P0-05 & P0-06).
@@ -229,41 +230,27 @@ class CaseCustodyWorkflowService
             throw new DomainException('Motivo do cancelamento da cirurgia é obrigatório.');
         }
 
-        $surgery->update([
-            'status'      => 'cancelada',
-            'observacoes' => trim(($surgery->observacoes ? $surgery->observacoes . "\n" : '') . "[CANCELAMENTO] {$reason}"),
-        ]);
+        // Lock exclusivo na cirurgia: nenhum movimento do caso acontece entre o cancelamento e a contagem.
+        return DB::transaction(function () use ($surgery, $reason) {
+            $locked = Surgery::whereKey($surgery->id)->lockForUpdate()->firstOrFail();
+            $locked->update([
+                'status'      => 'cancelada',
+                'observacoes' => trim(($locked->observacoes ? $locked->observacoes . "\n" : '') . "[CANCELAMENTO] {$reason}"),
+            ]);
 
-        // Verifica se há saldo em trânsito ou sob custódia do caso relacionado aos eventos desta cirurgia
-        $dispatchedEventIds = CustodyEvent::where('surgery_id', $surgery->id)
-            ->whereIn('event_type', ['dispatch', 'receive'])
-            ->pluck('id');
-
-        $pendingTransit = 0.0;
-        $pendingCase    = 0.0;
-
-        if ($dispatchedEventIds->isNotEmpty()) {
-            $locationIds = CustodyEvent::where('surgery_id', $surgery->id)
-                ->pluck('to_location_id')
-                ->filter()
-                ->unique()
-                ->values();
-
-            $pendingTransit = (float) BalanceProjection::whereIn('location_id', $locationIds)
-                ->where('custody_state', 'in_transit')
+            $pending = fn (string $state) => (float) BalanceProjection::where('surgery_id', $locked->id)
+                ->where('custody_state', $state)
                 ->sum('quantity');
+            $transit = $pending('in_transit');
+            $case = $pending('case_custody');
 
-            $pendingCase = (float) BalanceProjection::whereIn('location_id', $locationIds)
-                ->where('custody_state', 'case_custody')
-                ->sum('quantity');
-        }
-
-        return [
-            'surgery'                 => $surgery->fresh(),
-            'has_pending_custody'     => ($pendingTransit + $pendingCase) > 0,
-            'pending_in_transit'      => $pendingTransit,
-            'pending_in_case_custody' => $pendingCase,
-        ];
+            return [
+                'surgery'                 => $surgery->refresh(),
+                'has_pending_custody'     => ($transit + $case) > 0,
+                'pending_in_transit'      => $transit,
+                'pending_in_case_custody' => $case,
+            ];
+        }, 3);
     }
 
     /**

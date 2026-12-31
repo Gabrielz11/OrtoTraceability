@@ -338,7 +338,11 @@ class SurgeryController extends Controller
 
     public function destroy(Surgery $surgery)
     {
-        $this->surgeryService->delete($surgery);
+        try {
+            $this->surgeryService->delete($surgery);
+        } catch (DomainException $e) {
+            return back()->with('error', $e->getMessage());
+        }
 
         return redirect()->route('surgeries.index')
             ->with('success', 'Cirurgia removida com sucesso.');

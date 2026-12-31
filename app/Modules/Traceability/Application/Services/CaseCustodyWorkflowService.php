@@ -6,7 +6,6 @@ use App\Modules\Surgery\Domain\Models\Surgery;
 use App\Modules\Traceability\Domain\Models\BalanceProjection;
 use App\Modules\Traceability\Domain\Models\CustodyEvent;
 use App\Modules\Traceability\Domain\Models\Location;
-use App\Modules\Traceability\Domain\Models\SerializedUnit;
 use DomainException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -33,10 +32,6 @@ class CaseCustodyWorkflowService
         ?string $reason = 'Expedição para caso cirúrgico',
         ?Carbon $occurredAt = null
     ): CustodyEvent {
-        if ($surgery->status === 'cancelada') {
-            throw new DomainException('Não é possível expedir materiais para uma cirurgia cancelada.');
-        }
-
         return $this->ledger->transfer(
             fromLocation: $warehouse,
             fromState: 'available',
@@ -49,6 +44,7 @@ class CaseCustodyWorkflowService
             reason: $reason,
             occurredAt: $occurredAt,
             enforceLotNotBlocked: true,
+            refuseIfCancelled: 'Não é possível expedir materiais para uma cirurgia cancelada.',
         );
     }
 
@@ -81,6 +77,7 @@ class CaseCustodyWorkflowService
 
     /**
      * P0-05: Registra consumo ou destinação (used -> consumed; opened_unused/discarded -> discarded).
+     * Uma destinação por chamada; para usados e descartados juntos, use recordOutcome().
      * Bloqueia consumo acima da custódia recebida e consumo duplicado de série (AT-12, BR-007, BR-008).
      */
     public function recordConsumption(
@@ -91,50 +88,70 @@ class CaseCustodyWorkflowService
         ?string $reason = 'Consumo intraoperatório confirmado',
         ?Carbon $occurredAt = null
     ): CustodyEvent {
-        if ($surgery->status === 'cancelada') {
-            throw new DomainException('Não é possível registrar consumo em cirurgia cancelada.');
+        $groups = $this->groupByDestination($lines);
+        if (count(array_filter($groups)) > 1) {
+            throw new DomainException('Registre usados e descartados em chamadas separadas ou pelo resultado do caso.');
         }
 
-        return DB::transaction(function () use ($surgery, $hospitalCase, $lines, $idempotencyKey, $reason, $occurredAt) {
-            // Verifica duplicidade de série e determina estado destino conforme disposition
-            $targetState = 'consumed';
-            foreach ($lines as $line) {
-                $disposition = $line['disposition'] ?? 'used';
-                if (in_array($disposition, ['opened_unused', 'discarded'], true)) {
-                    $targetState = 'discarded';
-                }
+        $targetState = $groups['discarded'] === [] ? 'consumed' : 'discarded';
 
-                if (!empty($line['serialized_unit_id'])) {
-                    $unit = SerializedUnit::lockForUpdate()->findOrFail($line['serialized_unit_id']);
-                    if (in_array($unit->status, ['consumed', 'discarded'], true)) {
-                        throw new DomainException("Unidade serializada '{$unit->serial_number}' já foi consumida/descartada e não pode ser usada novamente (BR-008).");
-                    }
-                }
-            }
+        return $this->ledger->transfer(
+            fromLocation: $hospitalCase,
+            fromState: 'case_custody',
+            toLocation: $hospitalCase,
+            toState: $targetState,
+            lines: $lines,
+            eventType: $targetState === 'discarded' ? 'discard' : 'consume',
+            surgeryId: $surgery->id,
+            idempotencyKey: $idempotencyKey,
+            reason: $reason,
+            occurredAt: $occurredAt,
+            refuseIfCancelled: 'Não é possível registrar consumo em cirurgia cancelada.',
+        );
+    }
 
-            $event = $this->ledger->transfer(
-                fromLocation: $hospitalCase,
-                fromState: 'case_custody',
-                toLocation: $hospitalCase,
-                toState: $targetState,
-                lines: $lines,
-                eventType: $targetState === 'discarded' ? 'discard' : 'consume',
-                surgeryId: $surgery->id,
-                idempotencyKey: $idempotencyKey,
-                reason: $reason,
-                occurredAt: $occurredAt,
-                enforceLotNotBlocked: true,
-            );
+    /**
+     * Resultado do caso com usados e descartados juntos.
+     *
+     * @return array<int, CustodyEvent>
+     */
+    public function recordOutcome(
+        Surgery $surgery,
+        Location $hospitalCase,
+        array $lines,
+        ?string $idempotencyKey = null,
+        ?string $reason = 'Consumo intraoperatório confirmado',
+        ?Carbon $occurredAt = null
+    ): array {
+        $groups = $this->groupByDestination($lines);
 
-            foreach ($lines as $line) {
-                if (!empty($line['serialized_unit_id'])) {
-                    SerializedUnit::where('id', $line['serialized_unit_id'])
-                        ->update(['status' => $targetState]);
-                }
-            }
+        return $this->ledger->recordOutcome(
+            location: $hospitalCase,
+            surgeryId: $surgery->id,
+            used: $groups['consumed'],
+            discarded: $groups['discarded'],
+            idempotencyKey: $idempotencyKey,
+            reason: $reason,
+            occurredAt: $occurredAt,
+            refuseIfCancelled: 'Não é possível registrar consumo em cirurgia cancelada.',
+        );
+    }
 
-            return $event;
-        });
+    /** @return array{consumed: array<int, array>, discarded: array<int, array>} */
+    private function groupByDestination(array $lines): array
+    {
+        $groups = ['consumed' => [], 'discarded' => []];
+
+        foreach ($lines as $line) {
+            $destination = match ($line['disposition'] ?? 'used') {
+                'used'                       => 'consumed',
+                'opened_unused', 'discarded' => 'discarded',
+                default                      => throw new DomainException('Destinação inválida para consumo: use used, opened_unused ou discarded.'),
+            };
+            $groups[$destination][] = $line;
+        }
+
+        return $groups;
     }
 
     /**
@@ -199,15 +216,6 @@ class CaseCustodyWorkflowService
             enforceLotNotBlocked: false,
         );
 
-        if (!$approved) {
-            foreach ($lines as $line) {
-                if (!empty($line['serialized_unit_id'])) {
-                    SerializedUnit::where('id', $line['serialized_unit_id'])
-                        ->update(['status' => 'quarantined']);
-                }
-            }
-        }
-
         return $event;
     }
 
@@ -222,41 +230,27 @@ class CaseCustodyWorkflowService
             throw new DomainException('Motivo do cancelamento da cirurgia é obrigatório.');
         }
 
-        $surgery->update([
-            'status'      => 'cancelada',
-            'observacoes' => trim(($surgery->observacoes ? $surgery->observacoes . "\n" : '') . "[CANCELAMENTO] {$reason}"),
-        ]);
+        // Lock exclusivo na cirurgia: nenhum movimento do caso acontece entre o cancelamento e a contagem.
+        return DB::transaction(function () use ($surgery, $reason) {
+            $locked = Surgery::whereKey($surgery->id)->lockForUpdate()->firstOrFail();
+            $locked->update([
+                'status'      => 'cancelada',
+                'observacoes' => trim(($locked->observacoes ? $locked->observacoes . "\n" : '') . "[CANCELAMENTO] {$reason}"),
+            ]);
 
-        // Verifica se há saldo em trânsito ou sob custódia do caso relacionado aos eventos desta cirurgia
-        $dispatchedEventIds = CustodyEvent::where('surgery_id', $surgery->id)
-            ->whereIn('event_type', ['dispatch', 'receive'])
-            ->pluck('id');
-
-        $pendingTransit = 0.0;
-        $pendingCase    = 0.0;
-
-        if ($dispatchedEventIds->isNotEmpty()) {
-            $locationIds = CustodyEvent::where('surgery_id', $surgery->id)
-                ->pluck('to_location_id')
-                ->filter()
-                ->unique()
-                ->values();
-
-            $pendingTransit = (float) BalanceProjection::whereIn('location_id', $locationIds)
-                ->where('custody_state', 'in_transit')
+            $pending = fn (string $state) => (float) BalanceProjection::where('surgery_id', $locked->id)
+                ->where('custody_state', $state)
                 ->sum('quantity');
+            $transit = $pending('in_transit');
+            $case = $pending('case_custody');
 
-            $pendingCase = (float) BalanceProjection::whereIn('location_id', $locationIds)
-                ->where('custody_state', 'case_custody')
-                ->sum('quantity');
-        }
-
-        return [
-            'surgery'                 => $surgery->fresh(),
-            'has_pending_custody'     => ($pendingTransit + $pendingCase) > 0,
-            'pending_in_transit'      => $pendingTransit,
-            'pending_in_case_custody' => $pendingCase,
-        ];
+            return [
+                'surgery'                 => $surgery->refresh(),
+                'has_pending_custody'     => ($transit + $case) > 0,
+                'pending_in_transit'      => $transit,
+                'pending_in_case_custody' => $case,
+            ];
+        }, 3);
     }
 
     /**
@@ -274,11 +268,6 @@ class CaseCustodyWorkflowService
 
         if ($originalEvent->event_type === 'reversal') {
             throw new DomainException('Não é permitido reverter um evento que já é uma reversão.');
-        }
-
-        $alreadyReversed = CustodyEvent::where('reversal_of_event_id', $originalEvent->id)->exists();
-        if ($alreadyReversed) {
-            throw new DomainException('Este evento de custódia já possui uma reversão compensatória registrada.');
         }
 
         $originalEvent->load('lines', 'fromLocation', 'toLocation');
@@ -314,15 +303,6 @@ class CaseCustodyWorkflowService
             enforceLotNotBlocked: false,
             reversalOfEventId: $originalEvent->id,
         );
-
-        // Vincula reversal_of_event_id via novo insert? Não podemos dar UPDATE em custody_events (trigger append-only)!
-        // Portanto, passamos reversal_of_event_id diretamente no transfer() — vamos suportá-lo como parâmetro no CustodyLedgerService!
-        foreach ($reverseLines as $line) {
-            if (!empty($line['serialized_unit_id']) && in_array($toState, ['consumed', 'discarded', 'quarantine'], true)) {
-                SerializedUnit::where('id', $line['serialized_unit_id'])
-                    ->update(['status' => 'available']);
-            }
-        }
 
         return $reversal;
     }

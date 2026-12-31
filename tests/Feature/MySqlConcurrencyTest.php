@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\User;
 use App\Modules\Identity\Domain\Models\Tenant;
 use App\Modules\Stock\Domain\Models\ProductTemplate;
+use App\Modules\Surgery\Domain\Models\Surgery;
 use App\Modules\Traceability\Application\Services\CustodyLedgerService;
 use App\Modules\Traceability\Domain\Models\BalanceProjection;
 use App\Modules\Traceability\Domain\Models\CustodyEvent;
@@ -68,26 +69,28 @@ class MySqlConcurrencyTest extends TestCase
         $product   = ProductTemplate::create(['codigo' => 'CONC-01', 'nome' => 'Implante Última Unidade', 'fabricante' => 'DemoMed', 'tipo' => 'implante_esteril', 'categoria' => 'trauma']);
         $lot       = DeviceLot::create(['product_template_id' => $product->id, 'lot_code' => 'LOT-CONC-1', 'expiry_date' => '2030-01-01']);
 
+        $surgery = Surgery::factory()->create();
         $ledger = app(CustodyLedgerService::class);
         $ledger->recordReceipt($warehouse, [
             ['product_template_id' => $product->id, 'device_lot_id' => $lot->id, 'quantity' => 1],
         ], idempotencyKey: 'rcpt-conc-1');
 
         // 1) Corrida real pela última unidade com duas conexões independentes (chaves distintas)
-        $buildWorker = function (string $idemKey) use ($user, $warehouse, $transit, $product, $lot): string {
+        $buildWorker = function (string $idemKey) use ($user, $warehouse, $transit, $product, $lot, $surgery): string {
             return sprintf(
                 'require "vendor/autoload.php"; $app = require "bootstrap/app.php"; $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap(); ' .
                 'auth()->loginUsingId(%d); ' .
                 '$svc = app(App\Modules\Traceability\Application\Services\CustodyLedgerService::class); ' .
                 '$wh = App\Modules\Traceability\Domain\Models\Location::find(%d); ' .
                 '$tr = App\Modules\Traceability\Domain\Models\Location::find(%d); ' .
-                'try { $svc->transfer($wh, "available", $tr, "in_transit", [["product_template_id" => %d, "device_lot_id" => %d, "quantity" => 1]], "dispatch", null, %s); echo "OK"; } ' .
+                'try { $svc->transfer($wh, "available", $tr, "in_transit", [["product_template_id" => %d, "device_lot_id" => %d, "quantity" => 1]], "dispatch", %d, %s); echo "OK"; } ' .
                 'catch (Throwable $e) { echo "ERR:" . $e->getMessage(); exit(1); }',
                 $user->id,
                 $warehouse->id,
                 $transit->id,
                 $product->id,
                 $lot->id,
+                $surgery->id,
                 var_export($idemKey, true)
             );
         };
@@ -110,7 +113,7 @@ class MySqlConcurrencyTest extends TestCase
         ));
 
         $whKey = BalanceProjection::makeBucketKey($tenant->id, $product->id, $lot->id, null, $warehouse->id, 'available');
-        $trKey = BalanceProjection::makeBucketKey($tenant->id, $product->id, $lot->id, null, $transit->id, 'in_transit');
+        $trKey = BalanceProjection::makeBucketKey($tenant->id, $product->id, $lot->id, null, $transit->id, 'in_transit', $surgery->id);
 
         $this->assertSame('0.0000', BalanceProjection::where('bucket_key', $whKey)->value('quantity'));
         $this->assertSame('1.0000', BalanceProjection::where('bucket_key', $trKey)->value('quantity'));

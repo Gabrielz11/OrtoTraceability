@@ -11,8 +11,11 @@ class BalanceProjection extends Model
 {
     use BelongsToTenant;
 
+    /** Estados em que o saldo pertence a uma cirurgia (D4). */
+    public const CASE_SCOPED_STATES = ['in_transit', 'case_custody', 'return_inspection', 'consumed', 'discarded'];
+
     protected $fillable = [
-        'tenant_id', 'bucket_key', 'product_template_id',
+        'tenant_id', 'bucket_key', 'product_template_id', 'surgery_id',
         'device_lot_id', 'serialized_unit_id', 'location_id',
         'custody_state', 'quantity', 'version',
     ];
@@ -28,9 +31,10 @@ class BalanceProjection extends Model
         ?int $lotId,
         ?int $serialId,
         int $locationId,
-        string $custodyState
+        string $custodyState,
+        ?int $surgeryId = null
     ): string {
-        return sprintf(
+        $key = sprintf(
             't:%d|p:%d|l:%s|s:%s|loc:%d|st:%s',
             $tenantId,
             $productId,
@@ -39,6 +43,16 @@ class BalanceProjection extends Model
             $locationId,
             $custodyState
         );
+
+        // Só os estados de caso levam a cirurgia: as demais chaves são as mesmas de antes.
+        return in_array($custodyState, self::CASE_SCOPED_STATES, true)
+            ? $key . '|c:' . ($surgeryId ?? 'null')
+            : $key;
+    }
+
+    public function surgery(): BelongsTo
+    {
+        return $this->belongsTo(\App\Modules\Surgery\Domain\Models\Surgery::class)->withTrashed();
     }
 
     public function product(): BelongsTo

@@ -14,7 +14,7 @@ class MovementLine extends Model
 
     protected $fillable = [
         'tenant_id', 'custody_event_id', 'product_template_id',
-        'device_lot_id', 'serialized_unit_id', 'quantity', 'uom', 'disposition',
+        'device_lot_id', 'serialized_unit_id', 'quantity', 'uom', 'disposition', 'justification',
     ];
 
     protected $casts = [

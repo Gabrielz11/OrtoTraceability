@@ -100,7 +100,8 @@ class TraceabilityExplorerService
         }
 
         // 1. Saldos atuais por bucket (BalanceProjection)
-        $balances = BalanceProjection::with(['product', 'lot', 'serializedUnit', 'location.organization'])
+        // Da cirurgia só o necessário para distinguir as linhas: nada de paciente ou médico.
+        $balances = BalanceProjection::with(['product', 'lot', 'serializedUnit', 'location.organization', 'surgery:id,procedimento'])
             ->where(function ($q) use ($lotIds, $serialIds, $normalizedType) {
                 if ($normalizedType === 'serial' && !empty($serialIds)) {
                     $q->whereIn('serialized_unit_id', $serialIds);
@@ -116,6 +117,7 @@ class TraceabilityExplorerService
             ->where('quantity', '>', 0)
             ->orderBy('custody_state')
             ->orderBy('location_id')
+            ->orderBy('surgery_id')
             ->get();
 
         $stateTotals = [];

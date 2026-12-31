@@ -5,7 +5,9 @@ namespace App\Modules\Surgery\Domain\Models;
 use App\Modules\Authorization\Domain\Models\Authorization;
 use App\Modules\Kit\Domain\Models\SurgeryKit;
 use App\Modules\Material\Domain\Models\Material;
+use App\Modules\Traceability\Domain\Models\CustodyEvent;
 use App\Traits\BelongsToTenant;
+use DomainException;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -32,6 +34,16 @@ class Surgery extends Model
     protected $casts = [
         'data_hora' => 'datetime',
     ];
+
+    protected static function booted(): void
+    {
+        // Excluir esconderia das consultas um caso que ainda responde por material.
+        static::deleting(function (Surgery $surgery) {
+            if (CustodyEvent::withoutGlobalScope('tenant')->where('surgery_id', $surgery->id)->exists()) {
+                throw new DomainException('Esta cirurgia tem movimentações de custódia e não pode ser excluída. Cancele-a, se for o caso.');
+            }
+        });
+    }
 
     protected static function newFactory()
     {

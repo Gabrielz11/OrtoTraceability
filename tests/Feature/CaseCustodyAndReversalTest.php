@@ -80,8 +80,8 @@ class CaseCustodyAndReversalTest extends TestCase
             ['product_template_id' => $this->screw->id, 'device_lot_id' => $this->lotScrew->id, 'quantity' => 6],
         ]);
 
-        $trKey = BalanceProjection::makeBucketKey($this->tenant->id, $this->screw->id, $this->lotScrew->id, null, $this->transit->id, 'in_transit');
-        $hcKey = BalanceProjection::makeBucketKey($this->tenant->id, $this->screw->id, $this->lotScrew->id, null, $this->hospitalCase->id, 'case_custody');
+        $trKey = BalanceProjection::makeBucketKey($this->tenant->id, $this->screw->id, $this->lotScrew->id, null, $this->transit->id, 'in_transit', $this->surgery->id);
+        $hcKey = BalanceProjection::makeBucketKey($this->tenant->id, $this->screw->id, $this->lotScrew->id, null, $this->hospitalCase->id, 'case_custody', $this->surgery->id);
 
         $this->assertEquals('4.0000', BalanceProjection::where('bucket_key', $trKey)->value('quantity'));
         $this->assertEquals('6.0000', BalanceProjection::where('bucket_key', $hcKey)->value('quantity'));

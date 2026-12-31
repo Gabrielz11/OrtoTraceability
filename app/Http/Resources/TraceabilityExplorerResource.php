@@ -2,11 +2,11 @@
 
 namespace App\Http\Resources;
 
+use App\Http\Resources\Concerns\SerializesExplicitFields;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Str;
 
 /**
  * Resposta JSON do Explorer. Só sai o que está listado aqui: coluna ou relação nova
@@ -15,9 +15,7 @@ use Illuminate\Support\Str;
  */
 class TraceabilityExplorerResource extends JsonResource
 {
-    private const SURGERY = ['id', 'data_hora', 'procedimento', 'hospital', 'status'];
-
-    private const ACTOR = ['id', 'name'];
+    use SerializesExplicitFields;
 
     private const PRODUCT = [
         'id', 'tenant_id', 'codigo', 'codigo_anvisa', 'udi_di', 'udi_issuing_agency', 'udi_required',
@@ -61,12 +59,6 @@ class TraceabilityExplorerResource extends JsonResource
         'severity', 'last_run_id', 'last_input_fingerprint', 'reopened_count', 'created_at', 'updated_at',
     ];
 
-    private const EVIDENCE = [
-        'id', 'tenant_id', 'uuid', 'storage_disk', 'storage_key', 'original_filename', 'mime_type', 'byte_size',
-        'sha256', 'version', 'supersedes_id', 'status', 'source_system', 'uploaded_by', 'metadata',
-        'created_at', 'updated_at',
-    ];
-
     /**
      * @return array<string, mixed>
      */
@@ -83,7 +75,7 @@ class TraceabilityExplorerResource extends JsonResource
             'timeline'           => $this->each('timeline', $this->movementLine(...)),
             'impacted_surgeries' => $this->each('impacted_surgeries', $this->surgery(...)),
             'findings'           => $this->each('findings', $this->finding(...)),
-            'evidences'          => $this->each('evidences', fn (Model $evidence) => $this->only($evidence, self::EVIDENCE)),
+            'evidences'          => $this->each('evidences', $this->evidence(...)),
         ];
     }
 
@@ -110,11 +102,6 @@ class TraceabilityExplorerResource extends JsonResource
         return $this->only($location, self::LOCATION, [
             'organization' => fn (?Model $organization) => $this->only($organization, self::ORGANIZATION),
         ]);
-    }
-
-    private function surgery(?Model $surgery): ?array
-    {
-        return $this->only($surgery, self::SURGERY);
     }
 
     private function balance(Model $balance): array
@@ -144,38 +131,12 @@ class TraceabilityExplorerResource extends JsonResource
             'from_location' => $this->location(...),
             'to_location'   => $this->location(...),
             'surgery'       => $this->surgery(...),
-            'actor'         => fn (?Model $actor) => $this->only($actor, self::ACTOR),
+            'actor'         => $this->actor(...),
         ]);
     }
 
     private function finding(Model $finding): array
     {
         return $this->only($finding, self::FINDING, ['surgery' => $this->surgery(...)]);
-    }
-
-    /**
-     * Campos listados que o model carregou, mais as relações listadas que já estão em memória
-     * (nenhuma consulta nova).
-     *
-     * @param  list<string>  $fields
-     * @param  array<string, callable>  $relations  chave JSON (snake_case) => serializador
-     */
-    private function only(?Model $model, array $fields, array $relations = []): ?array
-    {
-        if ($model === null) {
-            return null;
-        }
-
-        $data = array_intersect_key($model->attributesToArray(), array_flip($fields));
-
-        foreach ($relations as $key => $map) {
-            $relation = Str::camel($key);
-
-            if ($model->relationLoaded($relation)) {
-                $data[$key] = $map($model->getRelation($relation));
-            }
-        }
-
-        return $data;
     }
 }

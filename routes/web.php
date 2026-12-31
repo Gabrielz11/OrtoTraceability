@@ -92,6 +92,9 @@ Route::middleware(['auth', 'role:admin,instrumentator'])->group(function () {
     Route::put('authorizations/{authorization}', [AuthorizationController::class, 'update'])->name('authorizations.update');
     Route::post('authorizations/{authorization}/items', [AuthorizationController::class, 'addItem'])->name('authorizations.add-item');
     Route::delete('authorizations/{authorization}/items/{item}', [AuthorizationController::class, 'removeItem'])->name('authorizations.remove-item')->scopeBindings();
+    // Com guia vigente, confirmar também a substitui: o serviço só permite ao admin.
+    Route::post('authorizations/{authorization}/confirm', [AuthorizationController::class, 'confirm'])->name('authorizations.confirm');
+    Route::post('authorizations/{authorization}/revise', [AuthorizationController::class, 'revise'])->name('authorizations.revise')->middleware('role:admin');
 });
 
 // ── Visualização de Cirurgia + Evidências (Admin + Instrumentador + Auditor) ──

@@ -8,8 +8,10 @@ use App\Modules\Kit\Domain\Models\SurgeryKit;
 use App\Modules\Kit\Domain\Models\SurgeryKitItem;
 use App\Modules\Stock\Domain\Models\StockItem;
 use App\Modules\Surgery\Domain\Models\Surgery;
+use App\Support\TenantRule;
 use DomainException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class SurgeryKitController extends Controller
 {
@@ -26,7 +28,7 @@ class SurgeryKitController extends Controller
     public function store(Request $request, Surgery $surgery)
     {
         $request->validate([
-            'kit_template_id' => 'required|exists:kit_templates,id',
+            'kit_template_id' => ['required', TenantRule::exists('kit_templates')],
         ]);
 
         $template = KitTemplate::with('items')->findOrFail($request->kit_template_id);
@@ -60,7 +62,7 @@ class SurgeryKitController extends Controller
 
     public function vincularItem(Request $request, SurgeryKit $surgeryKit, SurgeryKitItem $item)
     {
-        $request->validate(['stock_item_id' => 'required|exists:stock_items,id']);
+        $request->validate(['stock_item_id' => ['required', TenantRule::exists('stock_items', softDeletes: true)]]);
 
         $stockItem = StockItem::findOrFail($request->stock_item_id);
 
@@ -123,20 +125,36 @@ class SurgeryKitController extends Controller
             'itens.*.observacao_resultado'   => 'nullable|string',
         ]);
 
-        $errors = [];
-
+        // Os itens vêm do kit da URL. Id de outro kit recusa o envio inteiro.
+        $items = $surgeryKit->items()->get()->keyBy('id');
+        $results = [];
         foreach ($request->itens as $itemId => $data) {
-            $kitItem = SurgeryKitItem::findOrFail($itemId);
+            $kitItem = $items->get($itemId);
+            abort_if($kitItem === null, 404);
+            $results[] = [$kitItem, $data];
+        }
+
+        // Todos são validados antes da primeira gravação.
+        $errors = [];
+        foreach ($results as [$kitItem, $data]) {
             try {
-                $this->service->registrarResultado(
-                    $kitItem,
-                    $data['resultado'],
-                    $data['motivo_descarte'] ?? null,
-                    $data['observacao_resultado'] ?? null,
-                );
+                $this->service->validarResultado($kitItem, $data['resultado'], $data['observacao_resultado'] ?? null);
             } catch (DomainException $e) {
                 $errors[] = $e->getMessage();
             }
+        }
+
+        if (empty($errors)) {
+            DB::transaction(function () use ($results) {
+                foreach ($results as [$kitItem, $data]) {
+                    $this->service->registrarResultado(
+                        $kitItem,
+                        $data['resultado'],
+                        $data['motivo_descarte'] ?? null,
+                        $data['observacao_resultado'] ?? null,
+                    );
+                }
+            });
         }
 
         if (!empty($errors)) {

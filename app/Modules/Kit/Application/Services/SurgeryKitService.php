@@ -165,12 +165,8 @@ class SurgeryKitService
         ));
     }
 
-    public function registrarResultado(
-        SurgeryKitItem $kitItem,
-        string $resultado,
-        ?string $motivoDescarte = null,
-        ?string $observacao = null
-    ): void {
+    public function validarResultado(SurgeryKitItem $kitItem, string $resultado, ?string $observacao = null): void
+    {
         if ($kitItem->categoria === 'sobressalente'
             && in_array($resultado, ['implantado_usado', 'consumido'])
             && empty($observacao)
@@ -179,6 +175,15 @@ class SurgeryKitService
                 'Sobressalente utilizado exige justificativa (contaminação, queda, necessidade técnica, etc.).'
             );
         }
+    }
+
+    public function registrarResultado(
+        SurgeryKitItem $kitItem,
+        string $resultado,
+        ?string $motivoDescarte = null,
+        ?string $observacao = null
+    ): void {
+        $this->validarResultado($kitItem, $resultado, $observacao);
 
         DB::transaction(function () use ($kitItem, $resultado, $motivoDescarte, $observacao) {
             $kitItem->update([

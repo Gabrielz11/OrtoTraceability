@@ -71,7 +71,7 @@ Route::middleware(['auth', 'role:admin,instrumentator'])->group(function () {
     // ── Kit Templates ────────────────────────────────────────────
     Route::resource('kit-templates', KitTemplateController::class);
     Route::post('kit-templates/{kitTemplate}/items', [KitTemplateController::class, 'addItem'])->name('kit-templates.add-item');
-    Route::delete('kit-templates/{kitTemplate}/items/{item}', [KitTemplateController::class, 'removeItem'])->name('kit-templates.remove-item');
+    Route::delete('kit-templates/{kitTemplate}/items/{item}', [KitTemplateController::class, 'removeItem'])->name('kit-templates.remove-item')->scopeBindings();
 
     // ── Surgery Kits ─────────────────────────────────────────────
     Route::get('surgeries/{surgery}/kits/create', [SurgeryKitController::class, 'create'])->name('surgery-kits.create');
@@ -83,15 +83,15 @@ Route::middleware(['auth', 'role:admin,instrumentator'])->group(function () {
     Route::post('surgery-kits/{surgeryKit}/despachar', [SurgeryKitController::class, 'despachar'])->name('surgery-kits.despachar');
     Route::post('surgery-kits/{surgeryKit}/receber', [SurgeryKitController::class, 'confirmarRecebimento'])->name('surgery-kits.receber');
     Route::post('surgery-kits/{surgeryKit}/devolver', [SurgeryKitController::class, 'devolver'])->name('surgery-kits.devolver');
-    Route::post('surgery-kits/{surgeryKit}/items/{item}/vincular', [SurgeryKitController::class, 'vincularItem'])->name('surgery-kits.vincular-item');
-    Route::delete('surgery-kits/{surgeryKit}/items/{item}', [SurgeryKitController::class, 'desvincularItem'])->name('surgery-kits.desvincular-item');
+    Route::post('surgery-kits/{surgeryKit}/items/{item}/vincular', [SurgeryKitController::class, 'vincularItem'])->name('surgery-kits.vincular-item')->scopeBindings();
+    Route::delete('surgery-kits/{surgeryKit}/items/{item}', [SurgeryKitController::class, 'desvincularItem'])->name('surgery-kits.desvincular-item')->scopeBindings();
 
     // ── Authorizations ───────────────────────────────────────────
     Route::get('surgeries/{surgery}/authorization/create', [AuthorizationController::class, 'create'])->name('authorizations.create');
     Route::post('surgeries/{surgery}/authorization', [AuthorizationController::class, 'store'])->name('authorizations.store');
     Route::put('authorizations/{authorization}', [AuthorizationController::class, 'update'])->name('authorizations.update');
     Route::post('authorizations/{authorization}/items', [AuthorizationController::class, 'addItem'])->name('authorizations.add-item');
-    Route::delete('authorizations/{authorization}/items/{item}', [AuthorizationController::class, 'removeItem'])->name('authorizations.remove-item');
+    Route::delete('authorizations/{authorization}/items/{item}', [AuthorizationController::class, 'removeItem'])->name('authorizations.remove-item')->scopeBindings();
 });
 
 // ── Visualização de Cirurgia + Evidências (Admin + Instrumentador + Auditor) ──

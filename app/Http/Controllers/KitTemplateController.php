@@ -7,6 +7,7 @@ use App\Modules\Kit\Domain\Models\KitTemplate;
 use App\Modules\Kit\Domain\Models\KitTemplateItem;
 use App\Modules\Stock\Application\Services\StockAlertService;
 use App\Modules\Stock\Domain\Models\ProductTemplate;
+use App\Support\TenantRule;
 use Illuminate\Http\Request;
 
 class KitTemplateController extends Controller
@@ -57,7 +58,7 @@ class KitTemplateController extends Controller
     public function addItem(Request $request, KitTemplate $kitTemplate)
     {
         $validated = $request->validate([
-            'product_template_id'    => 'required|exists:product_templates,id',
+            'product_template_id'    => ['required', TenantRule::exists('product_templates')],
             'quantidade_minima'      => 'required|integer|min:0',
             'quantidade_recomendada' => 'required|integer|min:1',
             'criticidade'            => 'required|in:essencial,sobressalente,condicional',

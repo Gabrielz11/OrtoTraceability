@@ -87,7 +87,7 @@ class MySqlLedgerConcurrencyTest extends TestCase
             . $this->receiptCall('late-key') . ' });'
         );
         $late->start();
-        $late->waitUntil(fn ($type, $output) => str_contains($output, 'READY'));
+        $this->awaitReady($late);
 
         $event = $this->ledger->recordReceipt($this->warehouse, $this->lines(5), 'late-key');
         $late->wait();
@@ -145,7 +145,7 @@ class MySqlLedgerConcurrencyTest extends TestCase
         $second = $worker([$other->id, $this->lot->id]);
         foreach ([$first, $second] as $process) {
             $process->start();
-            $process->waitUntil(fn ($type, $output) => str_contains($output, 'READY'));
+            $this->awaitReady($process);
         }
         touch($barrier);
         $first->wait();

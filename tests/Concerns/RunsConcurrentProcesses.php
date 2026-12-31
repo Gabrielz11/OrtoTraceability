@@ -51,6 +51,18 @@ trait RunsConcurrentProcesses
         return $process;
     }
 
+    /**
+     * Espera o filho escrever READY. Lê a saída acumulada: waitUntil() só avalia o que chega depois dele
+     * e, se a saída já tiver sido lida, espera até o timeout.
+     */
+    protected function awaitReady(Process $process): void
+    {
+        while (!str_contains($process->getOutput(), 'READY') && $process->isRunning()) {
+            $process->checkTimeout();
+            usleep(10000);
+        }
+    }
+
     protected function describe(Process $process): string
     {
         return trim($process->getOutput() . ' ' . $process->getErrorOutput());

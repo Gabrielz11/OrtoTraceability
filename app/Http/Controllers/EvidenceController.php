@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Modules\Evidence\Application\Services\EvidenceService;
 use App\Modules\Evidence\Domain\Models\EvidenceObject;
+use App\Support\TenantRule;
 use DomainException;
 use Illuminate\Http\Request;
 use RuntimeException;
@@ -16,10 +17,16 @@ class EvidenceController extends Controller
 
     public function store(Request $request)
     {
+        $entityExists = match ($request->input('entity_type')) {
+            'surgery'       => TenantRule::exists('surgeries', softDeletes: true),
+            'custody_event' => TenantRule::exists('custody_events'),
+            default         => null,
+        };
+
         $request->validate([
             'file'          => 'required|file|max:10240',
-            'entity_type'   => 'nullable|string|max:64',
-            'entity_id'     => 'nullable|integer',
+            'entity_type'   => ['nullable', 'required_with:entity_id', 'in:surgery,custody_event'],
+            'entity_id'     => array_filter(['bail', 'nullable', 'required_with:entity_type', 'integer', $entityExists]),
             'link_type'     => 'nullable|string|max:64',
             'source_system' => 'nullable|string|max:64',
         ]);

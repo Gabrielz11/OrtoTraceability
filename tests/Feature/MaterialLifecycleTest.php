@@ -125,19 +125,27 @@ class MaterialLifecycleTest extends TestCase
         ]);
     }
 
-    public function test_using_material_not_linked_to_surgery_dispatches_divergence_detected(): void
+    public function test_status_change_to_used_without_link_records_a_critical_divergence(): void
     {
         $material = Material::factory()->create(['status' => 'reservado']);
         $surgery  = Surgery::factory()->create(['status' => 'agendada']);
         // Intencionalmente NÃO vincula o material à cirurgia
 
-        $service = app(SurgeryMaterialService::class);
-        $service->markAsUsed($surgery, $material);
+        $this->post(route('materials.change_status', $material), [
+            'status'     => 'implantado_usado',
+            'surgery_id' => $surgery->id,
+        ])->assertSessionHasNoErrors()->assertSessionMissing('error');
 
         $this->assertDatabaseHas('audit_logs', [
             'entity_type' => 'material',
             'entity_id'   => $material->id,
             'action'      => 'material.divergence_detected',
+        ]);
+        $this->assertDatabaseHas('divergences', [
+            'material_id' => $material->id,
+            'surgery_id'  => $surgery->id,
+            'rule_name'   => 'material_allocated_before_use',
+            'severity'    => 'critical',
         ]);
     }
 }

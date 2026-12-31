@@ -6,10 +6,8 @@ use App\Modules\Surgery\Domain\Models\Surgery;
 use App\Modules\Traceability\Domain\Models\BalanceProjection;
 use App\Modules\Traceability\Domain\Models\CustodyEvent;
 use App\Modules\Traceability\Domain\Models\Location;
-use App\Modules\Traceability\Domain\Models\SerializedUnit;
 use DomainException;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\DB;
 
 /**
  * End-to-end case custody workflow over CustodyLedgerService (P0-05 & P0-06).
@@ -78,6 +76,7 @@ class CaseCustodyWorkflowService
 
     /**
      * P0-05: Registra consumo ou destinação (used -> consumed; opened_unused/discarded -> discarded).
+     * Uma destinação por chamada; para usados e descartados juntos, use recordOutcome().
      * Bloqueia consumo acima da custódia recebida e consumo duplicado de série (AT-12, BR-007, BR-008).
      */
     public function recordConsumption(
@@ -88,38 +87,70 @@ class CaseCustodyWorkflowService
         ?string $reason = 'Consumo intraoperatório confirmado',
         ?Carbon $occurredAt = null
     ): CustodyEvent {
-        $targetState = 'consumed';
-        foreach ($lines as $line) {
-            if (in_array($line['disposition'] ?? 'used', ['opened_unused', 'discarded'], true)) {
-                $targetState = 'discarded';
-            }
+        $groups = $this->groupByDestination($lines);
+        if (count(array_filter($groups)) > 1) {
+            throw new DomainException('Registre usados e descartados em chamadas separadas ou pelo resultado do caso.');
         }
 
-        return DB::transaction(function () use ($surgery, $hospitalCase, $lines, $idempotencyKey, $reason, $occurredAt, $targetState) {
-            $event = $this->ledger->transfer(
-                fromLocation: $hospitalCase,
-                fromState: 'case_custody',
-                toLocation: $hospitalCase,
-                toState: $targetState,
-                lines: $lines,
-                eventType: $targetState === 'discarded' ? 'discard' : 'consume',
-                surgeryId: $surgery->id,
-                idempotencyKey: $idempotencyKey,
-                reason: $reason,
-                occurredAt: $occurredAt,
-                enforceLotNotBlocked: true,
-                refuseIfCancelled: 'Não é possível registrar consumo em cirurgia cancelada.',
-            );
+        $targetState = $groups['discarded'] === [] ? 'consumed' : 'discarded';
 
-            foreach ($lines as $line) {
-                if (!empty($line['serialized_unit_id'])) {
-                    SerializedUnit::where('id', $line['serialized_unit_id'])
-                        ->update(['status' => $targetState]);
-                }
-            }
+        return $this->ledger->transfer(
+            fromLocation: $hospitalCase,
+            fromState: 'case_custody',
+            toLocation: $hospitalCase,
+            toState: $targetState,
+            lines: $lines,
+            eventType: $targetState === 'discarded' ? 'discard' : 'consume',
+            surgeryId: $surgery->id,
+            idempotencyKey: $idempotencyKey,
+            reason: $reason,
+            occurredAt: $occurredAt,
+            refuseIfCancelled: 'Não é possível registrar consumo em cirurgia cancelada.',
+        );
+    }
 
-            return $event;
-        });
+    /**
+     * Resultado do caso com usados e descartados juntos.
+     *
+     * @return array<int, CustodyEvent>
+     */
+    public function recordOutcome(
+        Surgery $surgery,
+        Location $hospitalCase,
+        array $lines,
+        ?string $idempotencyKey = null,
+        ?string $reason = 'Consumo intraoperatório confirmado',
+        ?Carbon $occurredAt = null
+    ): array {
+        $groups = $this->groupByDestination($lines);
+
+        return $this->ledger->recordOutcome(
+            location: $hospitalCase,
+            surgeryId: $surgery->id,
+            used: $groups['consumed'],
+            discarded: $groups['discarded'],
+            idempotencyKey: $idempotencyKey,
+            reason: $reason,
+            occurredAt: $occurredAt,
+            refuseIfCancelled: 'Não é possível registrar consumo em cirurgia cancelada.',
+        );
+    }
+
+    /** @return array{consumed: array<int, array>, discarded: array<int, array>} */
+    private function groupByDestination(array $lines): array
+    {
+        $groups = ['consumed' => [], 'discarded' => []];
+
+        foreach ($lines as $line) {
+            $destination = match ($line['disposition'] ?? 'used') {
+                'used'                       => 'consumed',
+                'opened_unused', 'discarded' => 'discarded',
+                default                      => throw new DomainException('Destinação inválida para consumo: use used, opened_unused ou discarded.'),
+            };
+            $groups[$destination][] = $line;
+        }
+
+        return $groups;
     }
 
     /**
@@ -183,15 +214,6 @@ class CaseCustodyWorkflowService
             occurredAt: $occurredAt,
             enforceLotNotBlocked: false,
         );
-
-        if (!$approved) {
-            foreach ($lines as $line) {
-                if (!empty($line['serialized_unit_id'])) {
-                    SerializedUnit::where('id', $line['serialized_unit_id'])
-                        ->update(['status' => 'quarantined']);
-                }
-            }
-        }
 
         return $event;
     }
@@ -294,13 +316,6 @@ class CaseCustodyWorkflowService
             enforceLotNotBlocked: false,
             reversalOfEventId: $originalEvent->id,
         );
-
-        foreach ($reverseLines as $line) {
-            if (!empty($line['serialized_unit_id']) && in_array($toState, ['consumed', 'discarded', 'quarantine'], true)) {
-                SerializedUnit::where('id', $line['serialized_unit_id'])
-                    ->update(['status' => 'available']);
-            }
-        }
 
         return $reversal;
     }

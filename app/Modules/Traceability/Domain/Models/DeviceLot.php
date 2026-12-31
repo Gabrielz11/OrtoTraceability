@@ -33,7 +33,7 @@ class DeviceLot extends Model
             return false;
         }
 
-        $ref = ($referenceDate ?? now())->startOfDay();
+        $ref = ($referenceDate?->copy() ?? now())->startOfDay();
         return $this->expiry_date->copy()->startOfDay()->lt($ref);
     }
 

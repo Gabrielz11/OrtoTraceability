@@ -16,6 +16,7 @@ use Closure;
 use DomainException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -99,20 +100,9 @@ class CustodyLedgerService
         $this->assertLocationBelongsToTenant($toLocation, $tenantId);
         $normalizedLines = $this->normalizeLines($lines);
 
-        $requestPayload = [
-            'event_type'       => $eventType,
-            'surgery_id'       => $surgeryId,
-            'from_location_id' => $fromLocation->id,
-            'from_state'       => $fromState,
-            'to_location_id'   => $toLocation->id,
-            'to_state'         => $toState,
-            'lines'            => $normalizedLines,
-            'reason'           => $reason,
-        ];
-        // Sem isto, a mesma chave em dois eventos iguais devolveria a reversão do outro.
-        if ($reversalOfEventId !== null) {
-            $requestPayload['reversal_of_event_id'] = $reversalOfEventId;
-        }
+        $requestPayload = $this->transferPayload(
+            $eventType, $surgeryId, $fromLocation, $fromState, $toLocation, $toState, $normalizedLines, $reason, $reversalOfEventId
+        );
 
         return $this->runOnce($tenantId, 'custody.' . $eventType, $idempotencyKey, $requestPayload, fn () => $this->move($tenantId, [[
             'eventType'         => $eventType,
@@ -131,6 +121,92 @@ class CustodyLedgerService
             'reversalOf'        => $reversalOfEventId,
             'refuseIfCancelled' => $refuseIfCancelled,
         ]]))[0];
+    }
+
+    /**
+     * Registra usados e descartados de um caso em um só pedido: até dois eventos na mesma transação,
+     * com as chaves "{key}:consume" e "{key}:discard", além do registro do pedido inteiro.
+     *
+     * @param array<int, array<string, mixed>> $used
+     * @param array<int, array<string, mixed>> $discarded
+     * @return array<int, CustodyEvent> consumo antes do descarte
+     */
+    public function recordOutcome(
+        Location $location,
+        int $surgeryId,
+        array $used,
+        array $discarded,
+        ?string $idempotencyKey = null,
+        ?string $reason = null,
+        ?Carbon $occurredAt = null,
+        ?string $refuseIfCancelled = null
+    ): array {
+        $tenantId = $this->resolveTenantId();
+        $this->assertLocationBelongsToTenant($location, $tenantId);
+
+        // Sobra espaço para o sufixo das chaves derivadas na coluna de 128 caracteres.
+        if ($idempotencyKey !== null && strlen($idempotencyKey) > 120) {
+            throw new DomainException('A chave de idempotência deve ter no máximo 120 caracteres.');
+        }
+
+        $moves = [];
+        foreach (['consume' => [$used, 'consumed'], 'discard' => [$discarded, 'discarded']] as $eventType => [$lines, $toState]) {
+            if ($lines === []) {
+                continue;
+            }
+
+            $moves[] = [
+                'eventType'         => $eventType,
+                'surgeryId'         => $surgeryId,
+                'from'              => $location,
+                'fromState'         => 'case_custody',
+                'to'                => $location,
+                'toState'           => $toState,
+                'lines'             => $this->normalizeLines($lines),
+                'reason'            => $reason,
+                'sourceSystem'      => 'manual',
+                'occurredAt'        => $occurredAt,
+                'correlationId'     => null,
+                'enforceLot'        => true,
+                'refuseIfCancelled' => $refuseIfCancelled,
+            ];
+        }
+
+        if ($moves === []) {
+            throw new DomainException('A movimentação deve conter ao menos uma linha.');
+        }
+
+        $requestPayload = [
+            'surgery_id'  => $surgeryId,
+            'location_id' => $location->id,
+            'lines'       => array_merge(...array_column($moves, 'lines')),
+            'reason'      => $reason,
+        ];
+
+        return $this->runOnce($tenantId, 'custody.outcome', $idempotencyKey, $requestPayload, function () use ($tenantId, $moves, $idempotencyKey) {
+            $records = [];
+            if ($idempotencyKey !== null && $idempotencyKey !== '') {
+                foreach ($moves as $i => $move) {
+                    $key = "{$idempotencyKey}:{$move['eventType']}";
+                    [$record, $replay] = $this->claim($tenantId, "custody.{$move['eventType']}", $key, $this->transferPayload(
+                        $move['eventType'], $move['surgeryId'], $move['from'], $move['fromState'],
+                        $move['to'], $move['toState'], $move['lines'], $move['reason']
+                    ));
+                    if ($replay !== null) {
+                        throw new IdempotencyConflictException("Conflito de idempotência: a chave '{$key}' já foi usada em outra operação.");
+                    }
+                    $records[$i] = $record;
+                }
+            }
+
+            $events = $this->move($tenantId, $moves);
+
+            foreach ($records as $i => $record) {
+                $this->complete($record, [$events[$i]]);
+            }
+
+            return $events;
+        });
     }
 
     /**
@@ -172,6 +248,35 @@ class CustodyLedgerService
             'projected'     => $projected,
             'diffs'         => $diffs,
         ];
+    }
+
+    private function transferPayload(
+        string $eventType,
+        ?int $surgeryId,
+        Location $from,
+        string $fromState,
+        Location $to,
+        string $toState,
+        array $lines,
+        ?string $reason,
+        ?int $reversalOfEventId = null
+    ): array {
+        $payload = [
+            'event_type'       => $eventType,
+            'surgery_id'       => $surgeryId,
+            'from_location_id' => $from->id,
+            'from_state'       => $fromState,
+            'to_location_id'   => $to->id,
+            'to_state'         => $toState,
+            'lines'            => $lines,
+            'reason'           => $reason,
+        ];
+        // Sem isto, a mesma chave em dois eventos iguais devolveria a reversão do outro.
+        if ($reversalOfEventId !== null) {
+            $payload['reversal_of_event_id'] = $reversalOfEventId;
+        }
+
+        return $payload;
     }
 
     /**
@@ -282,8 +387,8 @@ class CustodyLedgerService
     {
         $this->lockReversedEvents($moves);
         $this->lockSurgeries($tenantId, $moves);
-        $this->lockLots($tenantId, $moves);
-        $this->lockSerials($tenantId, $moves);
+        $lots = $this->lockLots($tenantId, $moves);
+        $units = $this->lockSerials($tenantId, $moves);
 
         foreach ($moves as $move) {
             $this->assertSurgeryForCaseStates($move['surgeryId'], ...array_filter([$move['fromState'], $move['toState']]));
@@ -291,7 +396,7 @@ class CustodyLedgerService
 
         $balances = $this->lockBalances($tenantId, $moves);
 
-        return array_map(fn (array $move) => $this->write($tenantId, $move, $balances), $moves);
+        return array_map(fn (array $move) => $this->write($tenantId, $move, $balances, $lots, $units), $moves);
     }
 
     private function lockReversedEvents(array $moves): void
@@ -335,7 +440,21 @@ class CustodyLedgerService
         }
     }
 
-    private function lockLots(int $tenantId, array $moves): void
+    /**
+     * Regra para lote vencido, bloqueado ou em quarentena: consumo e descarte exigem justificativa; depois da
+     * inspeção ele só vai para a quarentena; a expedição é recusada; receber, devolver e compensar são livres.
+     */
+    private function lotRule(array $move): string
+    {
+        return match (true) {
+            in_array($move['toState'], ['consumed', 'discarded'], true)              => 'justify',
+            $move['fromState'] === 'return_inspection' && $move['toState'] === 'available' => 'quarantine_only',
+            $move['enforceLot']                                                      => 'block',
+            default                                                                  => 'allow',
+        };
+    }
+
+    private function lockLots(int $tenantId, array $moves): Collection
     {
         $lots = DeviceLot::withoutGlobalScope('tenant')
             ->where('tenant_id', $tenantId)
@@ -355,14 +474,51 @@ class CustodyLedgerService
                 if (!$lot) {
                     throw new DomainException('Lote não encontrado no escopo do tenant autenticado.');
                 }
-                if ($move['enforceLot'] && $lot->isBlockedForDispatch($move['occurredAt']?->copy())) {
-                    throw new DomainException("Lote '{$lot->lot_code}' está bloqueado, em quarentena ou vencido e não pode ser movimentado no fluxo normal (BR-005).");
+                $rule = $this->lotRule($move);
+                if ($rule === 'allow' || !$lot->isBlockedForDispatch($move['occurredAt'])) {
+                    continue;
+                }
+
+                $blocked = "Lote '{$lot->lot_code}' está bloqueado, em quarentena ou vencido";
+                if ($rule === 'block') {
+                    throw new DomainException("{$blocked} e não pode ser movimentado no fluxo normal (BR-005).");
+                }
+                if ($rule === 'quarantine_only') {
+                    throw new DomainException("{$blocked}: após a inspeção, só pode ir para a quarentena.");
+                }
+                if (empty($line['justification'])) {
+                    throw new DomainException("{$blocked}: informe a justificativa do uso ou descarte.");
                 }
             }
         }
+
+        return $lots;
     }
 
-    private function lockSerials(int $tenantId, array $moves): void
+    /** Situação de cada lote no momento do consumo ou descarte; o cadastro pode mudar depois. */
+    private function lotSnapshot(array $move, Collection $lots): array
+    {
+        $snapshot = [];
+        foreach ($move['lines'] as $line) {
+            $lot = $line['device_lot_id'] !== null ? $lots->get($line['device_lot_id']) : null;
+            if ($lot === null) {
+                continue;
+            }
+
+            $snapshot[] = [
+                'device_lot_id'      => $lot->id,
+                'serialized_unit_id' => $line['serialized_unit_id'],
+                'quantity'           => $line['quantity'],
+                'lot_status'         => $lot->status,
+                'lot_expiry_date'    => $lot->expiry_date?->toDateString(),
+                'lot_expired'        => $lot->isExpiredAt($move['occurredAt']),
+            ];
+        }
+
+        return $snapshot;
+    }
+
+    private function lockSerials(int $tenantId, array $moves): Collection
     {
         $units = SerializedUnit::withoutGlobalScope('tenant')
             ->where('tenant_id', $tenantId)
@@ -387,6 +543,8 @@ class CustodyLedgerService
                 }
             }
         }
+
+        return $units;
     }
 
     /** @return array<int, int> */
@@ -465,9 +623,13 @@ class CustodyLedgerService
     }
 
     /** @param array<string, BalanceProjection> $balances */
-    private function write(int $tenantId, array $move, array $balances): CustodyEvent
+    private function write(int $tenantId, array $move, array $balances, Collection $lots, Collection $units): CustodyEvent
     {
         $now = now()->utc();
+        $metadata = array_filter(['from_state' => $move['fromState'], 'to_state' => $move['toState']]);
+        if ($this->lotRule($move) === 'justify') {
+            $metadata['lines'] = $this->lotSnapshot($move, $lots);
+        }
 
         $event = CustodyEvent::create([
             'tenant_id'            => $tenantId,
@@ -483,7 +645,7 @@ class CustodyLedgerService
             'reason'               => $move['reason'],
             'correlation_id'       => $move['correlationId'],
             'reversal_of_event_id' => $move['reversalOf'] ?? null,
-            'metadata'             => array_filter(['from_state' => $move['fromState'], 'to_state' => $move['toState']]),
+            'metadata'             => $metadata,
         ]);
 
         foreach ($move['lines'] as $line) {
@@ -496,6 +658,7 @@ class CustodyLedgerService
                 'quantity'            => $line['quantity'],
                 'uom'                 => $line['uom'],
                 'disposition'         => $line['disposition'],
+                'justification'       => $line['justification'] ?? null,
             ]);
 
             if (!empty($move['hook'])) {
@@ -507,6 +670,11 @@ class CustodyLedgerService
                     $key = $this->bucketOf($tenantId, $move, $line, $location, $state)['bucket_key'];
                     $this->addToBalance($balances[$key], $sign * (float) $line['quantity']);
                 }
+            }
+
+            // Na mesma transação do movimento, inclusive no replay, que não repete este trecho.
+            if ($line['serialized_unit_id'] !== null) {
+                $units->get($line['serialized_unit_id'])->update(['status' => SerializedUnit::statusFor($move['toState'])]);
             }
         }
 
@@ -555,7 +723,7 @@ class CustodyLedgerService
                 throw new DomainException('Unidade serializada deve possuir quantidade exatamente igual a 1 (BR-002).');
             }
 
-            $normalized[] = [
+            $entry = [
                 'product_template_id' => (int) $line['product_template_id'],
                 'device_lot_id'       => isset($line['device_lot_id']) ? (int) $line['device_lot_id'] : null,
                 'serialized_unit_id'  => $serialId,
@@ -563,6 +731,14 @@ class CustodyLedgerService
                 'uom'                 => (string) ($line['uom'] ?? 'EA'),
                 'disposition'         => $line['disposition'] ?? null,
             ];
+
+            // Só entra quando preenchida, para não mudar o hash de chaves gravadas sem ela.
+            $justification = trim((string) ($line['justification'] ?? ''));
+            if ($justification !== '') {
+                $entry['justification'] = $justification;
+            }
+
+            $normalized[] = $entry;
         }
 
         return $normalized;

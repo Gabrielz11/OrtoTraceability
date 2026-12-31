@@ -1,7 +1,7 @@
 # Architecture
 
 Technical reference for OrtoTraceability. For the short version, see the [README](../README.md).
-Test counts were measured on commit `a692820`.
+Test counts were measured on commit `2538196`.
 
 ## 1. Overview
 
@@ -310,7 +310,7 @@ Pages are rendered with the Vite build, so run `npm run build` once before the s
 ```bash
 php artisan test
 ```
-*Latest verified result*: **150 passed (771 assertions), 0 failed, 7 skipped** (the concurrency tests require MySQL).
+*Latest verified result*: **152 passed (801 assertions), 0 failed, 7 skipped** (the concurrency tests require MySQL).
 
 ### Full Suite Including Real Concurrency (`AT-05`) on Dedicated MySQL 8.0
 Start the isolated `mysql_test` container (`tmpfs`, no access to development data) and run PHPUnit with `phpunit.mysql.xml`:
@@ -319,7 +319,7 @@ Start the isolated `mysql_test` container (`tmpfs`, no access to development dat
 docker compose up -d --wait mysql_test
 php vendor/phpunit/phpunit/phpunit -c phpunit.mysql.xml
 ```
-*Latest verified result*: **157 tests, 797 assertions, 0 failures, 0 skipped**.
+*Latest verified result*: **159 tests, 827 assertions, 0 failures, 0 skipped**.
 
 ### Browser Smoke Test
 Uses its own disposable SQLite database and checks the kiosk and the main layout in Chromium:
@@ -362,7 +362,7 @@ Detailed execution logs and gap matrices are maintained in local workspace docum
 
 The following official regulatory and standards portals are referenced strictly as technical investigation resources for medical device identification and healthcare data governance (this project does not claim certification or compliance with any of these frameworks):
 
-- **FDA — Unique Device Identification System (UDI System)**: https://www.fda.gov/medical-devices/medical-device-regulation-and-guidance/unique-device-identification-system-udi-system
+- **FDA — Unique Device Identification System (UDI System)**: https://www.fda.gov/medical-devices/device-advice-comprehensive-regulatory-assistance/unique-device-identification-system-udi-system
 - **AccessGUDID (FDA / NLM Public Device Database)**: https://accessgudid.nlm.nih.gov/
 - **GS1 Healthcare — Unique Device Identification (UDI)**: https://www.gs1.org/industries/healthcare/udi
 - **ANVISA (Brazilian Health Regulatory Agency)**: https://www.gov.br/anvisa/

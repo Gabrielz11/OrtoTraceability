@@ -169,14 +169,14 @@ php vendor/phpunit/phpunit/phpunit -c phpunit.mysql.xml     # full suite
 - Synthetic data only. Not in production, and no certification or legal compliance is claimed.
 - Custody movements have no screen yet.
 - The ledger does not check that a lot or serial number belongs to the product on the line, and accepts a second receipt of the same serial.
-- Some JSON responses return whole records, including patient fields of a surgery.
+- `GET /api/surgeries` and `GET /api/surgeries/{id}` return the patient name, the doctor and the case notes by design, to any authenticated user of the surgery's tenant, whatever the role.
 - The interface is only partly translated to English.
 - Triggers cover the ledger, audit logs, security events and review decisions. They do not stop a database administrator from dropping them, truncating a table or editing balances (which can be rebuilt).
 - The hash chain covers security events, not custody events. It has no external anchor, so removing the newest entries or rewriting the whole chain goes undetected.
 
 ## Author and related publications
 
-Gabriel Vaz Aires: author and maintainer, responsible for the domain model, architecture decisions and review.
+Gabriel Vaz Aires: author and maintainer, responsible for the domain model, architecture decisions and review. [LinkedIn](https://linkedin.com/in/gabriel-vaz-aires)
 
 - *Engenharia de Software e Rastreabilidade de Dispositivos Médicos na Gestão da Cadeia de Materiais Cirúrgicos.* RCMOS, 2026. DOI [10.51473/rcmos.v1i1.2026.3044](https://doi.org/10.51473/rcmos.v1i1.2026.3044)
 - *Governança Tecnológica e Gestão de Projetos na Implantação de Sistemas de Informação para Saúde.* RCMOS, 2026. DOI [10.51473/rcmos.v1i2.2026.3045](https://doi.org/10.51473/rcmos.v1i2.2026.3045)

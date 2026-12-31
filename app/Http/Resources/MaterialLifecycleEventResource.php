@@ -4,6 +4,7 @@ namespace App\Http\Resources;
 
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Support\Arr;
 
 class MaterialLifecycleEventResource extends JsonResource
 {
@@ -16,7 +17,8 @@ class MaterialLifecycleEventResource extends JsonResource
             'surgeryId'  => $this->surgery_id,
             'actorRole'  => $this->actor_role,
             'occurredAt' => $this->occurred_at?->toISOString(),
-            'payload'    => $this->payload,
+            // O IP de quem fez a ação fica só no banco.
+            'payload'    => $this->payload === null ? null : Arr::except($this->payload, ['ip']),
         ];
     }
 }

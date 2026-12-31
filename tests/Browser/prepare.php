@@ -39,7 +39,7 @@ $surgery = Surgery::where('paciente', 'Paciente A-001')->with('materials')->firs
 URL::forceRootUrl(config('app.url'));
 
 file_put_contents("{$dir}/fixture.json", json_encode([
-    'kioskUrl'  => URL::signedRoute('display.surgery', ['surgery' => $surgery->id]),
+    'kioskUrl'  => URL::temporarySignedRoute('display.surgery', now()->addHours(config('kiosk.url_ttl_hours')), ['surgery' => $surgery->id]),
     'surgeryId' => $surgery->id,
     'materials' => $surgery->materials->pluck('nome')->all(),
 ]));

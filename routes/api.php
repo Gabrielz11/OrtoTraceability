@@ -68,6 +68,7 @@ Route::middleware('auth:sanctum')->group(function () {
     });
 
     // ── Divergences ─────────────────────────────────────────────
+    // Mesmos perfis da tela /divergences.
     Route::get('/divergences', function (Request $request) {
         $query = Divergence::with(['material', 'surgery']);
 
@@ -78,7 +79,7 @@ Route::middleware('auth:sanctum')->group(function () {
         $query->where('status', $request->status ?? 'open');
 
         return DivergenceResource::collection($query->orderByDesc('occurred_at')->paginate(25));
-    });
+    })->middleware('role:admin,auditor');
 
     // ── Traceability Explorer (P0-11 — Tenant-scoped reverse lookup) ──
     Route::get('/traceability/explore', [TraceabilityExplorerController::class, 'index']);

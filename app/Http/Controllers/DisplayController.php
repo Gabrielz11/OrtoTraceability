@@ -13,8 +13,11 @@ class DisplayController extends Controller
      *
      * Protected by 'signed' middleware in routes.
      */
-    public function show(Surgery $surgery)
+    public function show(Request $request, Surgery $surgery)
     {
+        // URL assinada sem validade tem assinatura correta para sempre: é recusada.
+        abort_unless($request->has('expires'), 403);
+
         // Load relationships needed for the display
         $surgery->load(['materials' => function ($query) {
             $query->orderBy('pivot_updated_at', 'desc');
@@ -31,7 +34,11 @@ class DisplayController extends Controller
      */
     public function generateUrl(Surgery $surgery)
     {
-        $url = URL::signedRoute('display.surgery', ['surgery' => $surgery->id]);
+        $url = URL::temporarySignedRoute(
+            'display.surgery',
+            now()->addHours(config('kiosk.url_ttl_hours')),
+            ['surgery' => $surgery->id],
+        );
 
         return response()->json([
             'url' => $url

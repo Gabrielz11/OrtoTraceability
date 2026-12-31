@@ -40,6 +40,7 @@ Thumbs.db
 # Documentation
 *.md
 !README.md
+!docs/ARCHITECTURE.md
 !docs/aws/*.md
 
 # Local tooling and archives

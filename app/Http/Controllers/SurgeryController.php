@@ -95,15 +95,14 @@ class SurgeryController extends Controller
             ->orderBy('nome')
             ->get();
 
-        $catalog_products = ProductTemplate::where('ativo', true)
-            ->orderBy('nome')
-            ->get(['id', 'codigo', 'nome', 'fabricante']);
+        $all_products = ProductTemplate::orderBy('nome')->get(['id', 'codigo', 'nome', 'fabricante', 'ativo']);
+        $catalog_products = $all_products->where('ativo', true)->values();
 
         $surgery->load(['materials', 'kits.kitTemplate', 'authorization.items']);
 
         $authorizations = $surgery->authorizations()->with('items')->get();
         // Inclui os inativos: item antigo com código de catálogo continua identificado.
-        $catalog_codes = ProductTemplate::pluck('codigo')->all();
+        $catalog_codes = $all_products->pluck('codigo')->all();
 
         $evidences = EvidenceLink::with('evidence')
             ->where('entity_type', 'surgery')
@@ -145,6 +144,7 @@ class SurgeryController extends Controller
             'correcting',
             'authorizations',
             'catalog_codes',
+            'all_products',
             'auditRuns',
             'findings',
         ));

@@ -94,3 +94,76 @@ test('guia com item do catálogo, revisão e fatura com duas linhas', async ({ p
     await expect(page.locator('select[name="lines[1][product_template_id]"]')).not.toHaveValue('');
     expect(errors).toEqual([]);
 });
+
+async function loginAsAdmin(page) {
+    await page.goto('/login');
+    await page.locator('#email').fill('admin@demo.com');
+    await page.locator('#password').fill('password');
+    await page.locator('button[type="submit"]').last().click();
+    await expect(page).toHaveURL(/127\.0\.0\.1:8099\/?$/);
+}
+
+// Usa a guia criada pelo teste anterior, na mesma cirurgia.
+test('revisão troca o produto sem levar código ou descrição do anterior', async ({ page }) => {
+    const { blankSurgeryId } = fixture();
+    const errors = collectErrors(page);
+    await loginAsAdmin(page);
+    await page.goto(`/surgeries/${blankSurgeryId}?tab=authorization`);
+    await page.locator('summary', { hasText: 'Criar revisão' }).click();
+
+    const product = page.locator('select[name="items[0][product_template_id]"]');
+    const code = page.locator('input[name="items[0][codigo_produto]"]');
+    const description = page.locator('input[name="items[0][descricao_produto]"]');
+    const first = await code.inputValue();
+
+    const values = await product.locator('option').evaluateAll((options) => options.map((o) => o.value).filter(Boolean));
+    const current = await product.inputValue();
+    await product.selectOption(values.find((value) => value !== current));
+    const label = await product.locator('option:checked').textContent();
+    await expect(code).not.toHaveValue(first);
+    expect(label).toContain(await code.inputValue());
+    expect(label).toContain(await description.inputValue());
+
+    await product.selectOption('');
+    await expect(code).toHaveValue('');
+    await expect(description).toHaveValue('');
+    await expect(description).toHaveAttribute('required', /.*/);
+    expect(errors).toEqual([]);
+});
+
+test.describe('vigência no fuso do navegador', () => {
+    test.use({ timezoneId: 'America/Sao_Paulo' });
+
+    // Horário local do navegador, no formato do campo datetime-local.
+    const localNow = (page) => page.evaluate(() => {
+        const d = new Date();
+
+        return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    });
+    const shown = (local) => `${local.slice(8, 10)}/${local.slice(5, 7)}/${local.slice(0, 4)}`;
+
+    for (const [title, key, replaces] of [
+        ['primeira guia grava a hora informada', 'firstGuideSurgeryId', false],
+        ['"agora" substitui a guia confirmada há minutos', 'replacedSurgeryId', true],
+    ]) {
+        test(title, async ({ page }) => {
+            const errors = collectErrors(page);
+            await loginAsAdmin(page);
+            await page.goto(`/surgeries/${fixture()[key]}?tab=authorization`);
+
+            const now = await localNow(page);
+            await page.locator('input[type="datetime-local"]:visible').fill(now);
+            await page.locator('select[name="completeness_status"]:visible').first().selectOption('complete');
+            if (replaces) {
+                await page.locator('form:has(input[type="datetime-local"]) input[name="revision_reason"]').fill('Complemento');
+            }
+            await page.getByRole('button', { name: 'Confirmar guia' }).click();
+
+            await expect(page.getByText('Autorização confirmada.')).toBeVisible();
+            const time = page.locator('time[data-effective-at]:visible').first();
+            await expect(time).toContainText(shown(now));
+            await expect(time).toContainText(now.slice(11));
+            expect(errors).toEqual([]);
+        });
+    }
+});

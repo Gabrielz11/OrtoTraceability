@@ -94,5 +94,7 @@
     "Quantidade e valor não mudam; mudam outros campos das linhas.": "Quantity and amount are unchanged; other line fields differ.",
     "Autorizo substituir as faturas listadas": "I authorize replacing the listed invoices",
     "Motivo da substituição": "Reason for replacement",
-    "Selecione o produto": "Select the product"
+    "Selecione o produto": "Select the product",
+    "Vigência": "Effective from",
+    "Informe a vigência com o fuso horário.": "Provide the effective date with its time zone."
 }

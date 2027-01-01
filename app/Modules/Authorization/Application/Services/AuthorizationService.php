@@ -356,7 +356,10 @@ class AuthorizationService
         }
     }
 
-    /** Item escolhido do catálogo leva o código de lá; a descrição informada é mantida, se houver. */
+    /**
+     * Com produto, código e descrição vêm sempre do catálogo, qualquer que seja o enviado. Sem produto,
+     * o código de um produto do catálogo é recusado: o item pareceria mapeado sem estar.
+     */
     private function itemAttributes(Authorization $authorization, array $item): array
     {
         if (!empty($item['product_template_id'])) {
@@ -364,7 +367,10 @@ class AuthorizationService
                 ?? throw new DomainException('Produto não encontrado no catálogo.');
 
             $item['codigo_produto'] = $product->codigo;
-            $item['descricao_produto'] = ($item['descricao_produto'] ?? null) ?: $product->nome;
+            $item['descricao_produto'] = $product->nome;
+        } elseif (!empty($item['codigo_produto'])
+            && ProductTemplate::where('tenant_id', $authorization->tenant_id)->where('codigo', $item['codigo_produto'])->exists()) {
+            throw new DomainException("O código {$item['codigo_produto']} é de um produto do catálogo. Escolha o produto na lista.");
         }
 
         return array_merge($item, ['authorization_id' => $authorization->id]);

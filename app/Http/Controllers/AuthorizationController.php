@@ -18,6 +18,11 @@ class AuthorizationController extends Controller
 {
     private const COMPLETENESS_RULE = 'required|in:complete,incomplete,unknown,not_applicable';
 
+    // Toda data e hora de formulário chega com o fuso do navegador; sem ele não há como saber o instante.
+    private const EFFECTIVE_AT_RULE = ['nullable', 'date', 'regex:/T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/'];
+
+    private const EFFECTIVE_AT_MESSAGE = ['effective_at.regex' => 'Informe a vigência com o fuso horário.'];
+
     public function __construct(
         private readonly AuthorizationService $service,
     ) {}
@@ -91,9 +96,9 @@ class AuthorizationController extends Controller
     {
         $validated = $request->validate([
             'completeness_status' => self::COMPLETENESS_RULE,
-            'effective_at'        => 'nullable|date',
+            'effective_at'        => self::EFFECTIVE_AT_RULE,
             'revision_reason'     => 'nullable|string|max:1000',
-        ]);
+        ], self::EFFECTIVE_AT_MESSAGE);
 
         return $this->attempt($request, function () use ($authorization, $validated) {
             $this->service->confirm(
@@ -122,7 +127,7 @@ class AuthorizationController extends Controller
         $validated = $request->validate($document + [
             'revision_reason'               => 'required|string|max:1000',
             'completeness_status'           => self::COMPLETENESS_RULE,
-            'effective_at'                  => 'nullable|date',
+            'effective_at'                  => self::EFFECTIVE_AT_RULE,
             'items'                         => 'required_unless:completeness_status,not_applicable|array',
             'items.*.product_template_id'   => ['nullable', TenantRule::exists('product_templates')],
             'items.*.codigo_produto'        => 'nullable|string|max:255',
@@ -131,7 +136,7 @@ class AuthorizationController extends Controller
             'items.*.uom'                   => 'sometimes|required|string|max:16',
             'items.*.valor_unitario'        => 'nullable|numeric',
             'items.*.coberto'               => 'boolean',
-        ]);
+        ], self::EFFECTIVE_AT_MESSAGE);
 
         return $this->attempt($request, function () use ($authorization, $validated, $document) {
             $this->service->createRevision(
@@ -161,7 +166,7 @@ class AuthorizationController extends Controller
 
     private function effectiveAt(array $validated): ?Carbon
     {
-        return isset($validated['effective_at']) ? Carbon::parse($validated['effective_at']) : null;
+        return isset($validated['effective_at']) ? Carbon::parse($validated['effective_at'])->utc() : null;
     }
 
     private function toAuthorizationTab(Authorization $authorization, string $message): RedirectResponse

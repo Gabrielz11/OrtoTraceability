@@ -12,6 +12,8 @@ use App\Modules\Stock\Domain\Models\ProductTemplate;
 use App\Modules\Surgery\Domain\Models\Surgery;
 use DomainException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 /** Aba Autorização: item do catálogo, descarte de rascunho e o que cada perfil vê. */
@@ -168,5 +170,94 @@ class AuthorizationScreenTest extends TestCase
         $html = $this->tab();
         $this->assertStringNotContainsString(route('authorizations.confirm', $older), $html);
         $this->assertStringContainsString(route('authorizations.discard', $older), $html);
+    }
+
+    public function test_server_takes_code_and_description_from_the_catalog(): void
+    {
+        $plate = $this->product('GF-PLACA', 'Placa Demo');
+        $current = $this->service->confirm($this->draft([['product_template_id' => $this->screw->id, 'quantidade_autorizada' => 1]]), 'complete');
+
+        // O formulário ainda manda o código e a descrição do produto anterior.
+        $this->revise($current, ['product_template_id' => $plate->id, 'codigo_produto' => 'GF-PARAF', 'descricao_produto' => 'Parafuso Demo'])
+            ->assertSessionHas('success');
+
+        $item = $this->surgery->authorization()->first()->items()->sole();
+        $this->assertSame([$plate->id, 'GF-PLACA', 'Placa Demo'], [$item->product_template_id, $item->codigo_produto, $item->descricao_produto]);
+    }
+
+    public function test_catalog_code_without_the_product_is_refused(): void
+    {
+        $item = ['codigo_produto' => 'GF-PARAF', 'descricao_produto' => 'Texto livre', 'quantidade_autorizada' => 1];
+
+        $draft = $this->draft([]);
+        $this->post(route('authorizations.add-item', $draft), $item)->assertSessionHas('error');
+        $this->assertSame(0, AuthorizationItem::count());
+
+        $current = $this->service->confirm($this->draft(), 'complete');
+        $this->revise($current, $item)->assertSessionHas('error');
+        $this->assertSame('confirmed', $current->fresh()->document_state);
+        $this->assertSame(0, AuthorizationItem::where('codigo_produto', 'GF-PARAF')->count());
+    }
+
+    public function test_code_of_another_tenant_is_free_text(): void
+    {
+        $tenantB = Tenant::create(['slug' => 'tenant-b-code', 'name' => 'Tenant B', 'active' => true]);
+        ProductTemplate::withoutEvents(fn () => ProductTemplate::forceCreate([
+            'tenant_id' => $tenantB->id, 'codigo' => 'B-1', 'nome' => 'Produto B', 'fabricante' => 'DemoMed', 'tipo' => 'consumivel', 'categoria' => 'trauma',
+        ]));
+
+        $this->post(route('authorizations.add-item', $this->draft([])), ['codigo_produto' => 'B-1', 'descricao_produto' => 'Livre', 'quantidade_autorizada' => 1])
+            ->assertSessionHas('success');
+    }
+
+    public function test_revision_form_preselects_the_product_of_an_old_item_with_its_code(): void
+    {
+        $this->screw->update(['ativo' => false]);
+        $current = $this->service->confirm($this->draft(), 'complete');
+        // Item gravado antes da regra: código do catálogo, sem produto.
+        $legacy = $current->items()->sole();
+        $legacy->update(['codigo_produto' => 'GF-PARAF', 'descricao_produto' => 'Descrição antiga']);
+
+        $html = $this->tab();
+
+        $this->assertStringContainsString('\\u0022product_template_id\\u0022:'.$this->screw->id.',', $html);
+        $this->assertNull($legacy->fresh()->product_template_id);
+    }
+
+    public function test_effective_date_requires_a_timezone_and_is_stored_in_utc(): void
+    {
+        Carbon::setTestNow('2027-01-01 15:00:00');
+        $first = $this->draft();
+
+        $this->post(route('authorizations.confirm', $first), ['completeness_status' => 'complete', 'effective_at' => '2027-01-01T11:00'])
+            ->assertSessionHasErrors('effective_at');
+        $this->assertSame('draft', $first->fresh()->document_state);
+
+        $this->post(route('authorizations.confirm', $first), ['completeness_status' => 'complete', 'effective_at' => '2027-01-01T11:00-03:00'])
+            ->assertSessionHas('success');
+        $this->assertSame('2027-01-01 14:00:00', $first->fresh()->effective_at->format('Y-m-d H:i:s'));
+
+        // Poucos minutos depois, "agora" no horário de São Paulo substitui a guia.
+        Carbon::setTestNow('2027-01-01 15:05:00');
+        $second = $this->draft();
+        $this->post(route('authorizations.confirm', $second), [
+            'completeness_status' => 'complete', 'effective_at' => '2027-01-01T12:05-03:00', 'revision_reason' => 'Complemento',
+        ])->assertSessionHas('success');
+        $this->assertSame('2027-01-01 15:05:00', $second->fresh()->effective_at->format('Y-m-d H:i:s'));
+        $this->assertStringContainsString('datetime="2027-01-01T15:05:00+00:00"', $this->tab());
+    }
+
+    private function product(string $code, string $name): ProductTemplate
+    {
+        return ProductTemplate::create([
+            'codigo' => $code, 'nome' => $name, 'fabricante' => 'DemoMed', 'tipo' => 'implante_esteril', 'categoria' => 'trauma',
+        ]);
+    }
+
+    private function revise(Authorization $current, array $item): TestResponse
+    {
+        return $this->post(route('authorizations.revise', $current), [
+            'revision_reason' => 'Troca', 'completeness_status' => 'complete', 'items' => [$item + ['quantidade_autorizada' => 1]],
+        ]);
     }
 }

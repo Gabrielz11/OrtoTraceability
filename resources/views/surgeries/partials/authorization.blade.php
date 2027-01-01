@@ -11,6 +11,14 @@
 @endphp
 
 <div x-show="tab === 'authorization'" class="flex flex-col gap-6">
+    @if($errors->any())
+    <div class="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-danger">
+        @foreach($errors->all() as $message)
+            <p>{{ __($message) }}</p>
+        @endforeach
+    </div>
+    @endif
+
     @foreach(collect([$current])->filter()->concat($drafts) as $auth)
     <div class="bg-white rounded-2xl border border-border p-6 shadow-sm flex flex-col gap-5">
         <div class="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
@@ -23,6 +31,7 @@
                         • Validade: {{ $auth->validade_autorizacao->format('d/m/Y') }}
                     @endif
                 </p>
+                @include('surgeries.partials.authorization-effective-at')
             </div>
             <span class="px-3 py-1 rounded-full text-xs font-bold {{ $auth->document_state === 'confirmed' ? 'bg-green-100 text-success' : 'bg-amber-100 text-amber-700' }}">
                 {{ __('Revisão') }} {{ $auth->revision }} · {{ $states[$auth->document_state] }} · {{ __('Completude') }}: {{ $completeness[$auth->completeness_status] }}
@@ -32,21 +41,21 @@
         @include('surgeries.partials.authorization-items', ['removable' => $canOperate && $auth->document_state === 'draft'])
 
         @if($auth->document_state === 'draft' && $canOperate)
-        <form action="{{ route('authorizations.add-item', $auth) }}" method="POST" class="p-4 bg-surface rounded-xl border border-border grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+        <form action="{{ route('authorizations.add-item', $auth) }}" method="POST" x-data="{ product: '', description: '' }" class="p-4 bg-surface rounded-xl border border-border grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
             @csrf
             <input type="hidden" name="tab" value="authorization">
             <label class="md:col-span-6 flex flex-col gap-1">
                 <span class="{{ $label }}">{{ __('Produto do catálogo') }}</span>
-                <select name="product_template_id" class="{{ $input }}">
+                <select name="product_template_id" x-model="product" @change="description = product ? $event.target.selectedOptions[0].dataset.name : ''" class="{{ $input }}">
                     <option value="">{{ __('Texto livre (não mapeado)') }}</option>
                     @foreach($catalog_products as $product)
-                        <option value="{{ $product->id }}">{{ $product->codigo }} — {{ $product->nome }}</option>
+                        <option value="{{ $product->id }}" data-name="{{ $product->nome }}">{{ $product->codigo }} — {{ $product->nome }}</option>
                     @endforeach
                 </select>
             </label>
             <label class="md:col-span-6 flex flex-col gap-1">
                 <span class="{{ $label }}">{{ __('Descrição') }}</span>
-                <input type="text" name="descricao_produto" maxlength="255" class="{{ $input }}">
+                <input type="text" name="descricao_produto" x-model="description" :readonly="!!product" :required="!product" maxlength="255" class="{{ $input }}">
             </label>
             <label class="md:col-span-2 flex flex-col gap-1">
                 <span class="{{ $label }}">{{ __('Quantidade') }}</span>
@@ -80,9 +89,11 @@
                     @endforeach
                 </select>
             </label>
-            <label class="flex flex-col gap-1">
+            <label class="flex flex-col gap-1" x-data="{ local: '' }">
                 <span class="{{ $label }}">{{ __('Vigência (opcional)') }}</span>
-                <input type="datetime-local" name="effective_at" class="{{ $input }} dark:[color-scheme:dark]">
+                <input type="datetime-local" name="effective_at" x-model="local" class="{{ $input }} dark:[color-scheme:dark]">
+                {{-- Vale o último campo: o valor com fuso. Sem JavaScript vai só o local, que o servidor recusa. --}}
+                <input type="hidden" :name="'effective_at'" :value="withTimezone(local)">
             </label>
             @if($current)
             <label class="flex flex-col gap-1 grow">
@@ -134,6 +145,7 @@
         @foreach($history as $auth)
         <details class="border border-border rounded-xl p-3 text-xs">
             <summary class="cursor-pointer font-semibold">{{ __('Revisão') }} {{ $auth->revision }} · {{ $states[$auth->document_state] }} · {{ __('Completude') }}: {{ $completeness[$auth->completeness_status] }}</summary>
+            @include('surgeries.partials.authorization-effective-at')
             @if($auth->revision_reason)
                 <p class="text-text-secondary italic my-2">{{ __('Motivo') }}: {{ $auth->revision_reason }}</p>
             @endif

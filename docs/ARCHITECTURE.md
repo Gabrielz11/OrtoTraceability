@@ -123,6 +123,19 @@ All custody changes flow through [`CustodyLedgerService`](../app/Modules/Traceab
 | `AUD-009` | Return inspection completeness & direct-to-available violation | `PASS`, `FAIL`, `UNKNOWN`, `NOT_APPLICABLE` |
 | `AUD-010` | Duplicate billing detection via `business_line_key` | `PASS`, `FAIL`, `UNKNOWN` |
 
+The current rule set version is `1.1.0`; runs recorded under `1.0.0` keep their version and results.
+
+`AUD-002` only counts covered authorization lines mapped to a product of the tenant: by `product_template_id`, or by a code equal to a catalog code ignoring case and outer spaces (compared in PHP by `CatalogCodeIndex`, so MySQL and SQLite agree). Lines of the same product add up, and a product absent from the authorization counts as authorized zero. When consumption exceeds the authorized quantity and there are covered lines without a product, each excess is compared on its own with their total:
+
+| Consumption of the product | Outcome |
+|---|---|
+| Within its authorized quantity | `PASS` |
+| Excess fits in the unmapped total, same unit | `UNKNOWN`, with those lines in `missing_inputs` |
+| Excess above that total | `FAIL` |
+| Units differ, so the excess cannot be compared | `UNKNOWN` |
+
+Each snapshot line records `mapped` and `catalog_code`. Both are derived from the catalog, so they stay out of the finding fingerprint and do not reopen accepted exceptions of other rules (`UnmappedAuthorizationAuditTest`).
+
 Since billing keeps a single confirmed revision per surgery and document, the `AUD-008` `FAIL` for conflicting confirmed versions can only come from records written before that guarantee. The rule itself is unchanged.
 
 - **Non-destructive & reproducible**: audit runs never modify operational tables and never label discrepancies as fraud. Re-running with identical inputs produces identical fingerprints without creating duplicate `Finding` records.

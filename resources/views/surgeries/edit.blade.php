@@ -38,11 +38,10 @@
                 <input type="datetime-local" name="data_hora" value="{{ old('data_hora', $surgery->data_hora->format('Y-m-d\TH:i')) }}" required class="w-full bg-surface border border-border rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-primary outline-none">
                 @error('data_hora') <p class="text-xs text-danger font-bold mt-1">{{ $message }}</p> @enderror
             </div>
-            <div class="flex flex-col gap-2">
-                <label class="text-sm font-bold text-text-secondary">Hospital</label>
-                <input type="text" name="hospital" value="{{ old('hospital', $surgery->hospital) }}" required placeholder="Ex: Hospital Municipal..." class="w-full bg-surface border border-border rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-primary outline-none">
-                @error('hospital') <p class="text-xs text-danger font-bold mt-1">{{ $message }}</p> @enderror
-            </div>
+            @include('surgeries.partials.hospital-field', [
+                'selected' => old('hospital_organization_id', $surgery->hospital_organization_id),
+                'newName'  => old('hospital', $surgery->hospital_organization_id ? '' : $surgery->hospital),
+            ])
             <div class="flex flex-col gap-2">
                 <label class="text-sm font-bold text-text-secondary">Plano de Saúde / Convênio</label>
                 <input type="text" name="plano_saude" list="insurances-list" value="{{ old('plano_saude', $surgery->plano_saude) }}" required placeholder="Ex: Operadora Demo, Saúde Fictícia, Plano Demo Verde, SUS..." class="w-full bg-surface border border-border rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-primary outline-none">

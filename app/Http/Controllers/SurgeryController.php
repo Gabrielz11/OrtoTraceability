@@ -18,6 +18,7 @@ use App\Modules\Stock\Domain\Models\StockItem;
 use App\Modules\Surgery\Application\Services\SurgeryMaterialService;
 use App\Modules\Surgery\Application\Services\SurgeryService;
 use App\Modules\Surgery\Domain\Models\Surgery;
+use App\Modules\Traceability\Domain\Models\Organization;
 use App\Support\TenantRule;
 use DomainException;
 use Illuminate\Http\Request;
@@ -52,23 +53,14 @@ class SurgeryController extends Controller
             ->filter()
             ->values();
 
-        return view('surgeries.create', compact('kitProcedures'));
+        $hospitals = $this->hospitals();
+
+        return view('surgeries.create', compact('kitProcedures', 'hospitals'));
     }
 
     public function store(Request $request)
     {
-        $validated = $request->validate([
-            'data_hora'    => 'required|date',
-            'procedimento' => 'nullable|string|max:255',
-            'hospital'     => 'required|string|max:255',
-            'plano_saude'  => 'nullable|string|max:255',
-            'medico'       => 'required|string|max:255',
-            'paciente'     => 'required|string|max:255',
-            'status'       => 'required|in:agendada,realizada,cancelada',
-            'observacoes'  => 'nullable|string',
-        ]);
-
-        $surgery = $this->surgeryService->store($validated);
+        $surgery = $this->surgeryService->store($this->validateSurgery($request));
 
         return redirect()->route('surgeries.show', $surgery)
             ->with('success', 'Cirurgia cadastrada com sucesso.');
@@ -159,23 +151,14 @@ class SurgeryController extends Controller
             ->filter()
             ->values();
 
-        return view('surgeries.edit', compact('surgery', 'kitProcedures'));
+        $hospitals = $this->hospitals($surgery->hospital_organization_id);
+
+        return view('surgeries.edit', compact('surgery', 'kitProcedures', 'hospitals'));
     }
 
     public function update(Request $request, Surgery $surgery)
     {
-        $validated = $request->validate([
-            'data_hora'    => 'required|date',
-            'procedimento' => 'nullable|string|max:255',
-            'hospital'     => 'required|string|max:255',
-            'plano_saude'  => 'nullable|string|max:255',
-            'medico'       => 'required|string|max:255',
-            'paciente'     => 'required|string|max:255',
-            'status'       => 'required|in:agendada,realizada,cancelada',
-            'observacoes'  => 'nullable|string',
-        ]);
-
-        $this->surgeryService->update($surgery, $validated);
+        $this->surgeryService->update($surgery, $this->validateSurgery($request));
 
         return redirect()->route('surgeries.show', $surgery)
             ->with('success', 'Cirurgia atualizada com sucesso.');
@@ -237,11 +220,8 @@ class SurgeryController extends Controller
             'status' => 'required|in:agendada,realizada,cancelada',
         ]);
 
-        // Pass existing surgery data + new status to the service so events are dispatched correctly
-        $data = $surgery->only(['data_hora', 'procedimento', 'hospital', 'plano_saude', 'medico', 'paciente', 'observacoes']);
-        $data['status'] = $request->status;
-
-        $this->surgeryService->update($surgery, $data);
+        // Só o status: reenviar o nome do hospital poderia trocar o vínculo.
+        $this->surgeryService->update($surgery, ['status' => $request->status]);
 
         return back()->with('success', 'Status da cirurgia atualizado.');
     }
@@ -345,6 +325,33 @@ class SurgeryController extends Controller
                 ->route('surgeries.show', ['surgery' => $surgery, 'tab' => 'audit_engine'])
                 ->with('error', $e->getMessage());
         }
+    }
+
+    private function validateSurgery(Request $request): array
+    {
+        return $request->validate([
+            'data_hora'                => 'required|date',
+            'procedimento'             => 'nullable|string|max:255',
+            'hospital_organization_id' => ['nullable', TenantRule::exists('organizations')->where('kind', 'hospital')],
+            'hospital'            => 'required_without:hospital_organization_id|prohibits:hospital_organization_id|nullable|string|max:255',
+            'plano_saude'              => 'nullable|string|max:255',
+            'medico'                   => 'required|string|max:255',
+            'paciente'                 => 'required|string|max:255',
+            'status'                   => 'required|in:agendada,realizada,cancelada',
+            'observacoes'              => 'nullable|string',
+        ], [
+            'hospital.required_without' => __('Escolha um hospital da lista ou informe o nome de um novo.'),
+            'hospital.prohibits'        => __('Escolha um hospital da lista ou informe um novo, não os dois.'),
+        ]);
+    }
+
+    /** Hospitais ativos do tenant e o já ligado à cirurgia, mesmo que inativo. */
+    private function hospitals(?int $current = null)
+    {
+        return Organization::where('kind', 'hospital')
+            ->where(fn ($query) => $query->where('active', true)->orWhere('id', $current ?? 0))
+            ->orderBy('name')
+            ->get(['id', 'name']);
     }
 
     public function destroy(Surgery $surgery)

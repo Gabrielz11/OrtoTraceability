@@ -24,6 +24,7 @@ class Surgery extends Model
         'data_hora',
         'procedimento',
         'hospital',
+        'hospital_organization_id',
         'plano_saude',
         'medico',
         'paciente',

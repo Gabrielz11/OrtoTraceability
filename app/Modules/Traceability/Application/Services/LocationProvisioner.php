@@ -70,6 +70,34 @@ class LocationProvisioner
             );
     }
 
+    /**
+     * Liga as cirurgias que só têm o nome do hospital, inclusive as excluídas. Sem nome, continuam sem hospital.
+     * Uso em migration e seed: não aceita usuário autenticado de outro tenant.
+     */
+    public function linkSurgeries(): void
+    {
+        $hospitals = [];
+
+        DB::table('surgeries')
+            ->whereNull('hospital_organization_id')
+            ->whereNotNull('tenant_id')
+            ->select('id', 'tenant_id', 'hospital')
+            ->chunkById(200, function ($surgeries) use (&$hospitals) {
+                foreach ($surgeries as $surgery) {
+                    $name = self::normalize((string) $surgery->hospital);
+
+                    if ($name === '') {
+                        continue;
+                    }
+
+                    $hospitals[$surgery->tenant_id][$name] ??= $this->hospital((int) $surgery->tenant_id, $surgery->hospital)->id;
+
+                    DB::table('surgeries')->where('id', $surgery->id)
+                        ->update(['hospital_organization_id' => $hospitals[$surgery->tenant_id][$name]]);
+                }
+            });
+    }
+
     private static function normalize(string $name): string
     {
         return mb_strtolower(Str::trim($name));

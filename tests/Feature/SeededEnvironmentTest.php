@@ -45,6 +45,14 @@ class SeededEnvironmentTest extends TestCase
         }
     }
 
+    public function test_seeded_surgeries_are_linked_to_their_hospital(): void
+    {
+        $this->assertSame(0, DB::table('surgeries')->whereNull('hospital_organization_id')->count());
+        $this->assertSame(0, DB::table('surgeries as s')
+            ->join('organizations as o', 'o.id', '=', 's.hospital_organization_id')
+            ->whereColumn('s.tenant_id', '!=', 'o.tenant_id')->count());
+    }
+
     public function test_demo_accounts_are_unified(): void
     {
         foreach (self::DEMO_ACCOUNTS as $email => [$role, $slug]) {

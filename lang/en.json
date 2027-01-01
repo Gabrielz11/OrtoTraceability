@@ -96,5 +96,10 @@
     "Motivo da substituição": "Reason for replacement",
     "Selecione o produto": "Select the product",
     "Vigência": "Effective from",
-    "Informe a vigência com o fuso horário.": "Provide the effective date with its time zone."
+    "Informe a vigência com o fuso horário.": "Provide the effective date with its time zone.",
+    "Cadastrar novo hospital": "Register a new hospital",
+    "Nome do novo hospital": "New hospital name",
+    "Preencha apenas se o hospital não estiver na lista.": "Fill in only if the hospital is not on the list.",
+    "Escolha um hospital da lista ou informe o nome de um novo.": "Choose a hospital from the list or enter the name of a new one.",
+    "Escolha um hospital da lista ou informe um novo, não os dois.": "Choose a hospital from the list or enter a new one, not both."
 }

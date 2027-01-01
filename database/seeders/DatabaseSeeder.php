@@ -2,8 +2,9 @@
 
 namespace Database\Seeders;
 
-use App\Models\User;
+use App\Modules\Traceability\Application\Services\LocationProvisioner;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Auth;
 
 class DatabaseSeeder extends Seeder
 {
@@ -18,5 +19,9 @@ class DatabaseSeeder extends Seeder
             DemoSurgeriesAndKitsSeeder::class,
             AcceptanceDemoSeeder::class,
         ]);
+
+        // Os seeders gravam a cirurgia só com o nome do hospital, e o último deixa um usuário autenticado.
+        Auth::forgetUser();
+        app(LocationProvisioner::class)->linkSurgeries();
     }
 }

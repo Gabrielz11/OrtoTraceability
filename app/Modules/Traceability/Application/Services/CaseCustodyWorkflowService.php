@@ -275,8 +275,11 @@ class CaseCustodyWorkflowService
         $fromState = $meta['from_state'] ?? null;
         $toState   = $meta['to_state'] ?? null;
 
-        if (!$originalEvent->fromLocation || !$originalEvent->toLocation || !$fromState || !$toState) {
-            throw new DomainException('Somente eventos de transferência entre buckets suportam reversão automática.');
+        // Uma entrada não tem origem: o estorno retira o material do estoque.
+        $isReceipt = $originalEvent->event_type === 'receipt';
+
+        if (!$originalEvent->toLocation || !$toState || (!$isReceipt && (!$originalEvent->fromLocation || !$fromState))) {
+            throw new DomainException('Este evento não registra os locais e estados necessários para a reversão.');
         }
 
         $reverseLines = $originalEvent->lines->map(fn ($l) => [

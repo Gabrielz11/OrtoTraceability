@@ -19,6 +19,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use LogicException;
 
 /**
  * Transactional append-only custody ledger & balance projection service (P0-03).
@@ -27,6 +28,33 @@ use Illuminate\Support\Str;
 class CustodyLedgerService
 {
     private const ATTEMPTS = 3;
+
+    private ?int $tenantId = null;
+
+    /** Instância para uso sem usuário autenticado (linha de comando). Com usuário, só o próprio tenant é aceito. */
+    public function forTenant(int $tenantId): static
+    {
+        if (auth()->hasUser() && (int) auth()->user()->tenant_id !== $tenantId) {
+            throw new LogicException('O ledger não pode operar em outro tenant.');
+        }
+
+        $ledger = clone $this;
+        $ledger->tenantId = $tenantId;
+
+        return $ledger;
+    }
+
+    /**
+     * Operação composta: o que o callback grava junto com os eventos também acontece uma única vez por chave.
+     *
+     * @param array<string, mixed> $requestPayload conteúdo do pedido, comparado quando a chave se repete
+     * @param Closure(): array<int, CustodyEvent> $callback
+     * @return array<int, CustodyEvent>
+     */
+    public function once(string $operation, ?string $idempotencyKey, array $requestPayload, Closure $callback): array
+    {
+        return $this->runOnce($this->resolveTenantId(), $operation, $idempotencyKey, $requestPayload, $callback);
+    }
 
     /**
      * External receipt into a target location (default custody_state = 'available').
@@ -74,14 +102,15 @@ class CustodyLedgerService
     /**
      * Atomic transfer between two buckets (fromLocation/fromState -> toLocation/toState).
      * Acquires all row locks in a fixed order to prevent deadlocks and negative balances (BR-004).
+     * O destino só é nulo no estorno de uma entrada: o material deixa de constar no estoque.
      *
      * @param array<int, array{product_template_id:int, device_lot_id?:?int, serialized_unit_id?:?int, quantity:string|int|float, uom?:string, disposition?:?string}> $lines
      */
     public function transfer(
         Location $fromLocation,
         string $fromState,
-        Location $toLocation,
-        string $toState,
+        ?Location $toLocation,
+        ?string $toState,
         array $lines,
         string $eventType = 'transfer',
         ?int $surgeryId = null,
@@ -97,7 +126,11 @@ class CustodyLedgerService
     ): CustodyEvent {
         $tenantId = $this->resolveTenantId();
         $this->assertLocationBelongsToTenant($fromLocation, $tenantId);
-        $this->assertLocationBelongsToTenant($toLocation, $tenantId);
+        if ($toLocation !== null) {
+            $this->assertLocationBelongsToTenant($toLocation, $tenantId);
+        } elseif ($reversalOfEventId === null) {
+            throw new DomainException('A movimentação exige um local de destino.');
+        }
         $normalizedLines = $this->normalizeLines($lines);
 
         $requestPayload = $this->transferPayload(
@@ -255,8 +288,8 @@ class CustodyLedgerService
         ?int $surgeryId,
         Location $from,
         string $fromState,
-        Location $to,
-        string $toState,
+        ?Location $to,
+        ?string $toState,
         array $lines,
         ?string $reason,
         ?int $reversalOfEventId = null
@@ -266,7 +299,7 @@ class CustodyLedgerService
             'surgery_id'       => $surgeryId,
             'from_location_id' => $from->id,
             'from_state'       => $fromState,
-            'to_location_id'   => $to->id,
+            'to_location_id'   => $to?->id,
             'to_state'         => $toState,
             'lines'            => $lines,
             'reason'           => $reason,
@@ -395,8 +428,37 @@ class CustodyLedgerService
         }
 
         $balances = $this->lockBalances($tenantId, $moves);
+        $this->refuseRepeatedEntry($tenantId, $moves, $units);
 
         return array_map(fn (array $move) => $this->write($tenantId, $move, $balances, $lots, $units), $moves);
+    }
+
+    /**
+     * Uma série com saldo em qualquer estado, inclusive consumida, já entrou. O estorno da entrada zera o saldo.
+     * Vem depois de lockBalances: com os saldos da série já criados, a leitura não trava a entrada de outras.
+     */
+    private function refuseRepeatedEntry(int $tenantId, array $moves, Collection $units): void
+    {
+        $entries = array_filter($moves, fn (array $move) => $move['from'] === null);
+        $ids = array_filter(array_merge(...array_map(fn (array $move) => array_column($move['lines'], 'serialized_unit_id'), array_values($entries))));
+
+        if ($ids === []) {
+            return;
+        }
+        if (count($ids) !== count(array_unique($ids))) {
+            throw new DomainException('A mesma série aparece mais de uma vez na entrada.');
+        }
+
+        $held = BalanceProjection::withoutGlobalScope('tenant')
+            ->where('tenant_id', $tenantId)
+            ->whereIn('serialized_unit_id', $ids)
+            ->where('quantity', '>', 0)
+            ->sharedLock()
+            ->first();
+
+        if ($held) {
+            throw new DomainException("A série '{$units->get($held->serialized_unit_id)->serial_number}' já deu entrada e não pode ser recebida de novo.");
+        }
     }
 
     private function lockReversedEvents(array $moves): void
@@ -474,6 +536,9 @@ class CustodyLedgerService
                 if (!$lot) {
                     throw new DomainException('Lote não encontrado no escopo do tenant autenticado.');
                 }
+                if ((int) $lot->product_template_id !== $line['product_template_id']) {
+                    throw new DomainException("O lote '{$lot->lot_code}' não pertence ao produto informado.");
+                }
                 $rule = $this->lotRule($move);
                 if ($rule === 'allow' || !$lot->isBlockedForDispatch($move['occurredAt'])) {
                     continue;
@@ -537,6 +602,12 @@ class CustodyLedgerService
                 $unit = $units->get($line['serialized_unit_id']);
                 if (!$unit) {
                     throw new DomainException('Unidade serializada não encontrada no escopo do tenant autenticado.');
+                }
+                if ((int) $unit->product_template_id !== $line['product_template_id']) {
+                    throw new DomainException("A série '{$unit->serial_number}' não pertence ao produto informado.");
+                }
+                if ((int) $unit->device_lot_id !== $line['device_lot_id']) {
+                    throw new DomainException("A série '{$unit->serial_number}' não pertence ao lote informado.");
                 }
                 if (in_array($move['eventType'], ['consume', 'discard'], true) && in_array($unit->status, ['consumed', 'discarded'], true)) {
                     throw new DomainException("Unidade serializada '{$unit->serial_number}' já foi consumida/descartada e não pode ser usada novamente (BR-008).");
@@ -637,7 +708,7 @@ class CustodyLedgerService
             'event_type'           => $move['eventType'],
             'surgery_id'           => $move['surgeryId'],
             'from_location_id'     => $move['from']?->id,
-            'to_location_id'       => $move['to']->id,
+            'to_location_id'       => $move['to']?->id,
             'occurred_at'          => ($move['occurredAt']?->copy() ?? $now->copy())->utc(),
             'recorded_at'          => $now,
             'actor_user_id'        => auth()->id(),
@@ -673,7 +744,8 @@ class CustodyLedgerService
             }
 
             // Na mesma transação do movimento, inclusive no replay, que não repete este trecho.
-            if ($line['serialized_unit_id'] !== null) {
+            // Sem destino (entrada estornada), a série não está em nenhum estado e mantém o status de cadastro.
+            if ($line['serialized_unit_id'] !== null && $move['toState'] !== null) {
                 $units->get($line['serialized_unit_id'])->update(['status' => SerializedUnit::statusFor($move['toState'])]);
             }
         }
@@ -757,7 +829,7 @@ class CustodyLedgerService
             return (int) auth()->user()->tenant_id;
         }
 
-        return Tenant::ensureDefault()->id;
+        return $this->tenantId ?? Tenant::ensureDefault()->id;
     }
 
     private function assertLocationBelongsToTenant(Location $location, int $tenantId): void

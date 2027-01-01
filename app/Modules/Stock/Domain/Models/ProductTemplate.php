@@ -29,44 +29,15 @@ class ProductTemplate extends Model
         return $this->hasMany(StockItem::class);
     }
 
-    public function stockItemsInStock(): HasMany
-    {
-        return $this->hasMany(StockItem::class)
-            ->where('status', 'em_estoque')
-            ->orderBy('validade');
-    }
-
     public function kitTemplateItems(): HasMany
     {
         return $this->hasMany(\App\Modules\Kit\Domain\Models\KitTemplateItem::class);
     }
 
+    // TRANSICAO: remover na etapa 6B. Os kits ainda separam StockItem; as telas de estoque leem StockBalanceQuery.
     public function quantidadeDisponivel(): int
     {
         return $this->stockItems()->where('status', 'em_estoque')->sum('quantidade');
-    }
-
-    public function hasStockAlert(): bool
-    {
-        return $this->quantidadeDisponivel() === 0;
-    }
-
-    public function hasExpiredItems(): bool
-    {
-        return $this->stockItems()
-            ->where('status', 'em_estoque')
-            ->whereNotNull('validade')
-            ->where('validade', '<', now())
-            ->exists();
-    }
-
-    public function hasNearExpiryItems(int $days = 30): bool
-    {
-        return $this->stockItems()
-            ->where('status', 'em_estoque')
-            ->whereNotNull('validade')
-            ->whereBetween('validade', [now(), now()->addDays($days)])
-            ->exists();
     }
 
     public function tipoLabel(): string

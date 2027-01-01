@@ -37,6 +37,11 @@ class DeviceLot extends Model
         return $this->expiry_date->copy()->startOfDay()->lt($ref);
     }
 
+    public function isNearExpiry(int $days = 30): bool
+    {
+        return $this->expiry_date !== null && !$this->isExpiredAt() && $this->expiry_date->lte(today()->addDays($days));
+    }
+
     public function isBlockedForDispatch(?Carbon $referenceDate = null): bool
     {
         return in_array($this->status, ['blocked', 'quarantined', 'expired'], true)

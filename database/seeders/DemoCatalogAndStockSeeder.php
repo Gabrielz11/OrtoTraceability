@@ -69,6 +69,8 @@ class DemoCatalogAndStockSeeder extends Seeder
             if ($qty <= 0) {
                 continue;
             }
+            // Cada número de série identifica uma única unidade.
+            $qty = ($item['requer_sn'] ?? false) ? 1 : $qty;
 
             $prefix = strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', $item['fabricante']), 0, 3));
 

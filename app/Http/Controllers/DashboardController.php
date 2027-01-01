@@ -6,7 +6,7 @@ use App\Modules\Audit\Models\AuditEvent;
 use App\Modules\AuditEngine\Application\Services\AuditMetricsService;
 use App\Modules\Kit\Domain\Models\SurgeryKit;
 use App\Modules\Material\Domain\Models\Material;
-use App\Modules\Stock\Application\Services\StockAlertService;
+use App\Modules\Stock\Application\Services\StockBalanceQuery;
 use App\Modules\Surgery\Domain\Models\Surgery;
 use App\Modules\Validation\Domain\Models\Divergence;
 use Illuminate\Http\Request;
@@ -27,10 +27,11 @@ class DashboardController extends Controller
             return [
                 'total_in_stock'       => Material::where('status', 'em_estoque')->count(),
                 'total_reserved'       => Material::where('status', 'reservado')->count(),
-                'near_expiry'          => app(StockAlertService::class)->itensProximosVencimento()->count()
+                'near_expiry'          => app(StockBalanceQuery::class)->expiringLots()->count()
                                          + Material::whereNotIn('status', ['implantado_usado', 'descartado', 'devolvido_ao_fornecedor'])
                                              ->get()->filter(fn ($m) => $m->isNearExpiry())->count(),
-                'expired'              => Material::whereNotIn('status', ['implantado_usado', 'descartado', 'devolvido_ao_fornecedor'])
+                'expired'              => app(StockBalanceQuery::class)->expiredLots()->count()
+                                         + Material::whereNotIn('status', ['implantado_usado', 'descartado', 'devolvido_ao_fornecedor'])
                                              ->get()->filter(fn ($m) => $m->isExpired())->count(),
                 'open_divergences'     => Divergence::where('status', 'open')->count(),
                 'critical_divergences' => Divergence::where('status', 'open')->where('severity', 'critical')->count(),

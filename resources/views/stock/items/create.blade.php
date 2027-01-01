@@ -6,7 +6,7 @@
     <div class="flex items-center gap-3">
         <a href="{{ route('stock.index') }}" class="text-gray-400 hover:text-gray-600 text-sm">← Estoque</a>
         <span class="text-gray-300">/</span>
-        <h1 class="text-xl font-semibold text-gray-800">
+        <h1 class="text-xl font-semibold text-text-primary">
             Entrada de Estoque — {{ $product->nome }}
         </h1>
     </div>
@@ -27,12 +27,11 @@
                   class="space-y-5">
                 @csrf
 
-                @if($product->requer_lote)
                 <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-1">
-                        Lote <span class="text-red-500">*</span>
+                    <label for="lote" class="block text-sm font-medium text-gray-700 mb-1">
+                        Lote @if($lotRequired)<span class="text-red-500">*</span>@endif
                     </label>
-                    <input type="text" name="lote" value="{{ old('lote') }}" required
+                    <input type="text" id="lote" name="lote" value="{{ old('lote') }}" maxlength="100" @required($lotRequired)
                            class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm
                                   focus:outline-none focus:ring-2 focus:ring-blue-500
                                   @error('lote') border-red-400 @enderror">
@@ -40,7 +39,6 @@
                     <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
                     @enderror
                 </div>
-                @endif
 
                 @if($product->requer_numero_serie)
                 <div>
@@ -64,7 +62,11 @@
                         </label>
                         <input type="date" name="validade" value="{{ old('validade') }}"
                                class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm
-                                      focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                      focus:outline-none focus:ring-2 focus:ring-blue-500
+                                      @error('validade') border-red-400 @enderror">
+                        @error('validade')
+                        <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
+                        @enderror
                     </div>
                     <div>
                         <label class="block text-sm font-medium text-gray-700 mb-1">
@@ -82,15 +84,19 @@
                         Quantidade <span class="text-red-500">*</span>
                     </label>
                     <input type="number" name="quantidade" value="{{ old('quantidade', 1) }}"
-                           min="1" max="9999" required
+                           min="1" max="{{ $product->requer_numero_serie ? 1 : 9999 }}" required
                            class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm
                                   focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    @error('quantidade')
+                    <p class="text-red-500 text-xs mt-1">{{ $message }}</p>
+                    @enderror
                     @if($product->tipo === 'consumivel')
                     <p class="text-xs text-gray-400 mt-1">Para consumíveis, informe a quantidade da caixa.</p>
                     @endif
                 </div>
 
                 <div class="flex justify-end gap-3 pt-2">
+                    <input type="hidden" name="idempotency_key" value="{{ old('idempotency_key', $idempotencyKey) }}">
                     <a href="{{ route('stock.index') }}"
                        class="text-sm text-gray-600 hover:text-gray-800 px-4 py-2 rounded-lg
                               hover:bg-gray-100 transition">

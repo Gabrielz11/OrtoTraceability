@@ -101,5 +101,21 @@
     "Nome do novo hospital": "New hospital name",
     "Preencha apenas se o hospital não estiver na lista.": "Fill in only if the hospital is not on the list.",
     "Escolha um hospital da lista ou informe o nome de um novo.": "Choose a hospital from the list or enter the name of a new one.",
-    "Escolha um hospital da lista ou informe um novo, não os dois.": "Choose a hospital from the list or enter a new one, not both."
+    "Escolha um hospital da lista ou informe um novo, não os dois.": "Choose a hospital from the list or enter a new one, not both.",
+    "Lote": "Lot",
+    "Série": "Serial",
+    "Validade": "Expiry",
+    "Disponível": "Available",
+    "Em trânsito": "In transit",
+    "Em caso": "In case",
+    "Inspeção": "Inspection",
+    "Quarentena": "Quarantine",
+    "vencido": "expired",
+    "a vencer": "expiring soon",
+    "não informada": "not informed",
+    "Nenhum saldo no momento.": "No balance at the moment.",
+    "lote(s) vencido(s) em estoque": "expired lot(s) in stock",
+    "lote(s) vencendo em 30 dias": "lot(s) expiring within 30 days",
+    "disponível(is)": "available",
+    "Este formulário já foi usado em outra entrada. Confira os dados e envie de novo.": "This form was already used for another receipt. Check the data and submit again."
 }

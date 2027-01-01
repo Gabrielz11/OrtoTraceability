@@ -8,8 +8,10 @@ use App\Modules\Kit\Domain\Models\KitTemplate;
 use App\Modules\Stock\Domain\Models\ProductTemplate;
 use App\Modules\Stock\Domain\Models\StockItem;
 use App\Modules\Surgery\Domain\Models\Surgery;
+use App\Modules\Traceability\Application\Services\CustodyLedgerService;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
@@ -51,6 +53,21 @@ class SeededEnvironmentTest extends TestCase
         $this->assertSame(0, DB::table('surgeries as s')
             ->join('organizations as o', 'o.id', '=', 's.hospital_organization_id')
             ->whereColumn('s.tenant_id', '!=', 'o.tenant_id')->count());
+    }
+
+    public function test_seeded_stock_is_in_the_ledger_once(): void
+    {
+        $events = fn () => DB::table('custody_events')->where('source_system', 'backfill')->count();
+        $loaded = $events();
+        $this->assertGreaterThan(50, $loaded);
+
+        // O almoxarifado é o do cenário demo, não um segundo.
+        $tenant = User::where('email', 'admin@demo.com')->firstOrFail()->tenant_id;
+        $this->assertSame(['OT-WH-A'], DB::table('locations')->where('tenant_id', $tenant)->where('kind', 'warehouse')->pluck('code')->all());
+
+        Artisan::call('custody:backfill-stock');
+        $this->assertSame($loaded, $events());
+        $this->assertTrue(app(CustodyLedgerService::class)->reconstructBalances($tenant)['consistent']);
     }
 
     public function test_demo_accounts_are_unified(): void

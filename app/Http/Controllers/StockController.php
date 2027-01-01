@@ -2,26 +2,27 @@
 
 namespace App\Http\Controllers;
 
-use App\Modules\Stock\Domain\Events\StockItemReceived;
+use App\Modules\Stock\Application\Services\StockBalanceQuery;
+use App\Modules\Stock\Application\Services\StockReceiptService;
+use App\Modules\Stock\Domain\Exceptions\StockReceiptRefused;
 use App\Modules\Stock\Domain\Models\ProductTemplate;
-use App\Modules\Stock\Domain\Models\StockItem;
+use App\Modules\Traceability\Domain\Exceptions\IdempotencyConflictException;
 use App\Support\TenantRule;
+use DomainException;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Str;
 
 class StockController extends Controller
 {
+    public function __construct(
+        private readonly StockBalanceQuery $balances,
+    ) {}
+
     // ─── TELA PRINCIPAL ────────────────────────────────────────────────────────
 
     public function index()
     {
         $products = ProductTemplate::where('ativo', true)
-            ->withCount([
-                'stockItems as total_em_estoque' => fn ($q) => $q->where('status', 'em_estoque'),
-            ])
-            ->with([
-                'stockItemsInStock' => fn ($q) => $q->orderBy('validade'),
-            ])
             ->when(request('search'), fn ($q) =>
                 $q->where('nome', 'like', '%' . request('search') . '%')
                   ->orWhere('fabricante', 'like', '%' . request('search') . '%')
@@ -34,18 +35,12 @@ class StockController extends Controller
             ->paginate(20)
             ->withQueryString();
 
+        $balances = $this->balances->byProduct($products->modelKeys());
+
         $alerts = [
-            'sem_estoque' => ProductTemplate::where('ativo', true)
-                ->whereDoesntHave('stockItems', fn ($q) => $q->where('status', 'em_estoque'))
-                ->count(),
-            'near_expiry' => StockItem::where('status', 'em_estoque')
-                ->whereNotNull('validade')
-                ->whereBetween('validade', [now(), now()->addDays(30)])
-                ->count(),
-            'vencidos' => StockItem::where('status', 'em_estoque')
-                ->whereNotNull('validade')
-                ->where('validade', '<', now())
-                ->count(),
+            'sem_estoque' => ProductTemplate::where('ativo', true)->whereNotIn('id', $this->balances->productsInStock())->count(),
+            'near_expiry' => $this->balances->expiringLots()->count(),
+            'vencidos'    => $this->balances->expiredLots()->count(),
         ];
 
         $tipos = [
@@ -64,7 +59,7 @@ class StockController extends Controller
             'consumivel_geral'   => 'Consumível Geral',
         ];
 
-        return view('stock.index', compact('products', 'alerts', 'tipos', 'categorias'));
+        return view('stock.index', compact('products', 'balances', 'alerts', 'tipos', 'categorias'));
     }
 
     // ─── PRODUTO (CATÁLOGO) ────────────────────────────────────────────────────
@@ -133,51 +128,49 @@ class StockController extends Controller
 
     public function createItem(ProductTemplate $product)
     {
-        return view('stock.items.create', compact('product'));
+        return view('stock.items.create', [
+            'product'        => $product,
+            'lotRequired'    => $product->requer_lote || $product->requer_numero_serie,
+            'idempotencyKey' => (string) Str::uuid(),
+        ]);
     }
 
-    public function storeItem(Request $request, ProductTemplate $product)
+    public function storeItem(Request $request, ProductTemplate $product, StockReceiptService $receipts)
     {
         $validated = $request->validate([
-            'lote'         => $product->requer_lote
-                                ? 'required|string|max:100'
-                                : 'nullable|string|max:100',
-            'numero_serie' => [
-                $product->requer_numero_serie ? 'required' : 'nullable', 'string', 'max:100',
-                TenantRule::unique('stock_items', 'numero_serie')->where('product_template_id', $product->id),
-            ],
-            'validade'     => 'nullable|date',
-            'tamanho'      => 'nullable|string|max:50',
-            'quantidade'   => 'required|integer|min:1|max:9999',
+            'lote'            => [$product->requer_lote ? 'required' : 'nullable', 'required_with:numero_serie', 'string', 'max:100'],
+            'numero_serie'    => [$product->requer_numero_serie ? 'required' : 'nullable', 'string', 'max:100'],
+            'validade'        => 'nullable|date',
+            'tamanho'         => 'nullable|string|max:50',
+            'quantidade'      => 'required|integer|min:1|max:9999',
+            'idempotency_key' => 'nullable|uuid',
         ]);
 
-        $item = $product->stockItems()->create(array_merge(
-            $validated,
-            ['status' => 'em_estoque']
-        ));
-
-        Event::dispatch(new StockItemReceived(
-            stockItemId: $item->id,
-            actorId:     auth()->id(),
-            actorRole:   auth()->user()->role ?? 'admin',
-            occurredAt:  now()->toISOString(),
-            metadata:    ['ip' => request()->ip()],
-        ));
+        try {
+            $receipts->receive($product, $validated, $validated['idempotency_key'] ?? null);
+        } catch (IdempotencyConflictException) {
+            // Formulário já enviado e reaberto pelo navegador: volta preenchido, com uma chave nova.
+            return redirect()->route('stock.items.create', $product)
+                ->withInput($request->except('idempotency_key'))
+                ->with('error', __('Este formulário já foi usado em outra entrada. Confira os dados e envie de novo.'));
+        } catch (StockReceiptRefused $e) {
+            return back()->withInput()->withErrors([$e->field => $e->getMessage()]);
+        } catch (DomainException $e) {
+            return back()->withInput()->with('error', $e->getMessage());
+        }
 
         return redirect()
             ->route('stock.index')
             ->with('success', "Entrada registrada: {$product->nome}" .
-                ($item->lote ? " · Lote {$item->lote}" : '') . '.');
+                (!empty($validated['lote']) ? " · Lote {$validated['lote']}" : '') . '.');
     }
 
-    // ─── SHOW (detalhe do produto com todos os itens) ──────────────────────────
+    // ─── SHOW (detalhe do produto com os saldos por lote e série) ──────────────────────────
 
     public function showProduct(ProductTemplate $product)
     {
-        $product->load(['stockItems' => fn ($q) => $q->orderBy('validade')]);
+        $rows = $this->balances->byProduct([$product->id])->get($product->id, collect());
 
-        $grouped = $product->stockItems->groupBy('status');
-
-        return view('stock.products.show', compact('product', 'grouped'));
+        return view('stock.products.show', compact('product', 'rows'));
     }
 }

@@ -535,7 +535,7 @@
                         </div>
                     @endforeach
                     @if($canAudit && $obs->document_state === 'confirmed')
-                        <a href="{{ route('surgeries.show', ['surgery' => $surgery, 'tab' => 'evidence', 'corrigir' => $obs->id]) }}" class="inline-block text-primary font-bold hover:underline">{{ __('Corrigir fatura') }}</a>
+                        <a href="{{ route('surgeries.show', ['surgery' => $surgery, 'tab' => 'evidence', 'corrigir' => $obs->id]) }}" class="inline-block text-primary dark:text-blue-400 font-bold hover:underline">{{ __('Corrigir fatura') }}</a>
                     @endif
                     @if($obs->revision_reason)
                         <div class="text-[11px] text-text-secondary italic">Motivo da revisão: {{ $obs->revision_reason }}</div>

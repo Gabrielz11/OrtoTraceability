@@ -11,11 +11,11 @@
     <tbody class="divide-y divide-border">
         @forelse($auth->items as $item)
         <tr>
-            <td class="px-4 py-3 font-mono text-xs">{{ $item->codigo_produto ?? '—' }}</td>
+            <td class="px-4 py-3 font-mono text-xs whitespace-nowrap">{{ $item->codigo_produto ?? '—' }}</td>
             <td class="px-4 py-3 font-semibold">
                 {{ $item->descricao_produto }}
                 @if(!$item->product_template_id && !in_array($item->codigo_produto, $catalog_codes, true))
-                    <span data-unmapped class="ml-2 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-700">{{ __('Não mapeado') }}</span>
+                    <span data-unmapped class="ml-2 inline-block whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-700">{{ __('Não mapeado') }}</span>
                 @endif
             </td>
             <td class="px-4 py-3 text-center font-bold">{{ $item->quantidade_autorizada }}</td>
@@ -29,7 +29,7 @@
                 <form action="{{ route('authorizations.remove-item', [$auth, $item]) }}" method="POST">
                     @csrf @method('DELETE')
                     <input type="hidden" name="tab" value="authorization">
-                    <button class="text-xs font-bold text-danger hover:underline">{{ __('Remover') }}</button>
+                    <button class="text-xs font-bold text-danger dark:text-red-400 hover:underline">{{ __('Remover') }}</button>
                 </form>
             </td>
             @endif

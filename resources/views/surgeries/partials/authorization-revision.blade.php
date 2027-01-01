@@ -11,7 +11,7 @@
 @endphp
 
 <details class="border-t border-border pt-4" {{ old('items') ? 'open' : '' }}>
-    <summary class="cursor-pointer text-sm font-bold text-primary">{{ __('Criar revisão') }}</summary>
+    <summary class="cursor-pointer text-sm font-bold text-primary dark:text-blue-400">{{ __('Criar revisão') }}</summary>
     <form action="{{ route('authorizations.revise', $auth) }}" method="POST" class="flex flex-col gap-4 mt-4"
           x-data="{ rows: @js($rows), catalog: @js($catalog_products->map->only(['id', 'codigo', 'nome'])->values()) }">
         @csrf
@@ -27,13 +27,13 @@
             </label>
             <label class="flex flex-col gap-1">
                 <span class="{{ $label }}">Validade</span>
-                <input type="date" name="validade_autorizacao" value="{{ old('validade_autorizacao', $auth->validade_autorizacao?->format('Y-m-d')) }}" class="{{ $input }}">
+                <input type="date" name="validade_autorizacao" value="{{ old('validade_autorizacao', $auth->validade_autorizacao?->format('Y-m-d')) }}" class="{{ $input }} dark:[color-scheme:dark]">
             </label>
         </div>
 
         <template x-for="(row, i) in rows" :key="i">
             <div class="grid grid-cols-1 md:grid-cols-12 gap-2 items-end p-3 bg-surface rounded-xl border border-border">
-                <label class="md:col-span-4 flex flex-col gap-1">
+                <label class="md:col-span-6 flex flex-col gap-1">
                     <span class="{{ $label }}">{{ __('Produto do catálogo') }}</span>
                     <select :name="`items[${i}][product_template_id]`" x-model="row.product_template_id" class="{{ $input }}">
                         <option value="">{{ __('Texto livre (não mapeado)') }}</option>
@@ -42,28 +42,28 @@
                         </template>
                     </select>
                 </label>
-                <label class="md:col-span-4 flex flex-col gap-1">
+                <label class="md:col-span-6 flex flex-col gap-1">
                     <span class="{{ $label }}">{{ __('Descrição') }}</span>
                     <input type="text" :name="`items[${i}][descricao_produto]`" x-model="row.descricao_produto" class="{{ $input }}">
                 </label>
-                <label class="md:col-span-1 flex flex-col gap-1">
+                <label class="md:col-span-2 flex flex-col gap-1">
                     <span class="{{ $label }}">{{ __('Quantidade') }}</span>
                     <input type="number" min="1" required :name="`items[${i}][quantidade_autorizada]`" x-model="row.quantidade_autorizada" class="{{ $input }}">
                 </label>
-                <label class="md:col-span-2 flex flex-col gap-1">
+                <label class="md:col-span-3 flex flex-col gap-1">
                     <span class="{{ $label }}">{{ __('Cobertura') }}</span>
                     <select :name="`items[${i}][coberto]`" x-model="row.coberto" class="{{ $input }}">
                         <option value="1">{{ __('Coberto') }}</option>
                         <option value="0">{{ __('Não coberto') }}</option>
                     </select>
                 </label>
-                <button type="button" @click="rows.splice(i, 1)" class="md:col-span-1 py-2 text-xs font-bold text-danger">{{ __('Remover') }}</button>
+                <button type="button" @click="rows.splice(i, 1)" class="md:col-span-2 md:col-start-11 py-2 text-xs font-bold text-danger dark:text-red-400">{{ __('Remover') }}</button>
                 <input type="hidden" :name="`items[${i}][codigo_produto]`" :value="row.codigo_produto">
                 <input type="hidden" :name="`items[${i}][uom]`" :value="row.uom || 'EA'">
                 <input type="hidden" :name="`items[${i}][valor_unitario]`" :value="row.valor_unitario">
             </div>
         </template>
-        <button type="button" @click="rows.push({ product_template_id: '', descricao_produto: '', quantidade_autorizada: 1, coberto: 1, uom: 'EA' })" class="self-start text-xs font-bold text-primary">+ {{ __('Adicionar item') }}</button>
+        <button type="button" @click="rows.push({ product_template_id: '', descricao_produto: '', quantidade_autorizada: 1, coberto: 1, uom: 'EA' })" class="self-start text-xs font-bold text-primary dark:text-blue-400">+ {{ __('Adicionar item') }}</button>
 
         <div class="flex flex-wrap items-end gap-3">
             <label class="flex flex-col gap-1">

@@ -22,9 +22,9 @@
     <input type="hidden" name="tab" value="evidence">
     @if($correcting)
         <input type="hidden" name="supersedes_id" value="{{ $correcting->id }}">
-        <p class="text-xs font-bold text-amber-700">
+        <p class="text-xs font-bold text-amber-700 dark:text-amber-400">
             {{ __('Corrigindo a revisão') }} {{ $correcting->revision }} · {{ $correcting->external_document_ref }}
-            <a href="{{ route('surgeries.show', ['surgery' => $surgery, 'tab' => 'evidence']) }}" class="ml-2 text-primary underline">{{ __('Cancelar correção') }}</a>
+            <a href="{{ route('surgeries.show', ['surgery' => $surgery, 'tab' => 'evidence']) }}" class="ml-2 text-primary dark:text-blue-400 underline">{{ __('Cancelar correção') }}</a>
         </p>
     @endif
     <label class="block">
@@ -37,7 +37,7 @@
             <label class="sm:col-span-2">
                 <span class="{{ $caption }}">{{ __('Produto do catálogo') }}</span>
                 <select :name="`lines[${i}][product_template_id]`" x-model="row.product_template_id" class="{{ $field }}">
-                    <option value="" x-text="row.product_ref ? `{{ __('Não mapeado') }}: ${row.product_ref}` : '—'"></option>
+                    <option value="" x-text="row.product_ref ? `{{ __('Não mapeado') }}: ${row.product_ref}` : '{{ __('Selecione o produto') }}'"></option>
                     <template x-for="product in catalog" :key="product.id">
                         <option :value="product.id" :selected="product.id == row.product_template_id" x-text="`${product.codigo} — ${product.nome}`"></option>
                     </template>
@@ -70,14 +70,14 @@
                 </select>
             </label>
             <div class="flex items-end justify-end">
-                <button type="button" x-show="rows.length > 1" @click="rows.splice(i, 1)" class="py-2 text-xs font-bold text-danger">{{ __('Remover') }}</button>
+                <button type="button" x-show="rows.length > 1" @click="rows.splice(i, 1)" class="py-2 text-xs font-bold text-danger dark:text-red-400">{{ __('Remover') }}</button>
             </div>
             <input type="hidden" :name="`lines[${i}][product_ref]`" :value="row.product_ref">
             <input type="hidden" :name="`lines[${i}][uom]`" :value="row.uom">
             <input type="hidden" :name="`lines[${i}][item_category]`" :value="row.item_category">
         </div>
     </template>
-    <button type="button" @click="rows.push({ ...blank })" class="text-xs font-bold text-primary">+ {{ __('Adicionar linha') }}</button>
+    <button type="button" @click="rows.push({ ...blank })" class="text-xs font-bold text-primary dark:text-blue-400">+ {{ __('Adicionar linha') }}</button>
     <p class="text-[11px] text-text-secondary">{{ __('Use ponto como separador decimal.') }}</p>
 
     <label class="block">

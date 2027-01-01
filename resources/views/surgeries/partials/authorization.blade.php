@@ -35,7 +35,7 @@
         <form action="{{ route('authorizations.add-item', $auth) }}" method="POST" class="p-4 bg-surface rounded-xl border border-border grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
             @csrf
             <input type="hidden" name="tab" value="authorization">
-            <label class="md:col-span-4 flex flex-col gap-1">
+            <label class="md:col-span-6 flex flex-col gap-1">
                 <span class="{{ $label }}">{{ __('Produto do catálogo') }}</span>
                 <select name="product_template_id" class="{{ $input }}">
                     <option value="">{{ __('Texto livre (não mapeado)') }}</option>
@@ -44,27 +44,27 @@
                     @endforeach
                 </select>
             </label>
-            <label class="md:col-span-3 flex flex-col gap-1">
+            <label class="md:col-span-6 flex flex-col gap-1">
                 <span class="{{ $label }}">{{ __('Descrição') }}</span>
                 <input type="text" name="descricao_produto" maxlength="255" class="{{ $input }}">
             </label>
-            <label class="md:col-span-1 flex flex-col gap-1">
+            <label class="md:col-span-2 flex flex-col gap-1">
                 <span class="{{ $label }}">{{ __('Quantidade') }}</span>
                 <input type="number" name="quantidade_autorizada" value="1" min="1" required class="{{ $input }}">
             </label>
-            <label class="md:col-span-2 flex flex-col gap-1">
+            <label class="md:col-span-3 flex flex-col gap-1">
                 <span class="{{ $label }}">{{ __('Cobertura') }}</span>
                 <select name="coberto" class="{{ $input }}">
                     <option value="1">{{ __('Coberto') }}</option>
                     <option value="0">{{ __('Não coberto') }}</option>
                 </select>
             </label>
-            <button type="submit" class="md:col-span-2 py-2 bg-primary text-white rounded-lg text-xs font-bold">{{ __('Adicionar item') }}</button>
+            <button type="submit" class="md:col-span-3 md:col-start-10 py-2 bg-primary text-white rounded-lg text-xs font-bold">{{ __('Adicionar item') }}</button>
             <p class="md:col-span-12 text-[11px] text-text-secondary">{{ __('Item sem produto do catálogo: a auditoria pode não conseguir compará-lo.') }}</p>
         </form>
 
         @if($current && $auth->revision < $latestRevision)
-            <p class="text-xs text-amber-700">{{ __('Este rascunho é mais antigo que a guia vigente: só pode ser descartado.') }}</p>
+            <p class="text-xs text-amber-700 dark:text-amber-400">{{ __('Este rascunho é mais antigo que a guia vigente: só pode ser descartado.') }}</p>
         @elseif($current && !$isAdmin)
             <p class="text-xs text-text-secondary">{{ __('Somente um administrador substitui a guia vigente.') }}</p>
         @else
@@ -82,7 +82,7 @@
             </label>
             <label class="flex flex-col gap-1">
                 <span class="{{ $label }}">{{ __('Vigência (opcional)') }}</span>
-                <input type="datetime-local" name="effective_at" class="{{ $input }}">
+                <input type="datetime-local" name="effective_at" class="{{ $input }} dark:[color-scheme:dark]">
             </label>
             @if($current)
             <label class="flex flex-col gap-1 grow">
@@ -101,7 +101,7 @@
                 <span class="{{ $label }}">{{ __('Motivo do descarte') }}</span>
                 <input type="text" name="reason" required maxlength="1000" placeholder="{{ __('Não informe dados do paciente.') }}" class="{{ $input }}">
             </label>
-            <button type="submit" class="px-4 py-2 bg-white border border-border text-danger rounded-lg text-xs font-bold">{{ __('Descartar rascunho') }}</button>
+            <button type="submit" class="px-4 py-2 bg-white border border-border text-danger dark:text-red-400 rounded-lg text-xs font-bold">{{ __('Descartar rascunho') }}</button>
         </form>
         @endif
 

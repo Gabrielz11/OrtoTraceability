@@ -16,7 +16,7 @@ function collectErrors(page) {
 }
 
 test(`kiosk lista os materiais ${hasKey ? 'com' : 'sem'} a chave do Reverb`, async ({ page }) => {
-    const { kioskUrl, materials } = fixture();
+    const { kioskUrl, materials, procedure, hospital, private: hidden } = fixture();
     const errors = collectErrors(page);
 
     await page.goto(kioskUrl);
@@ -25,6 +25,14 @@ test(`kiosk lista os materiais ${hasKey ? 'com' : 'sem'} a chave do Reverb`, asy
 
     for (const name of materials) {
         await expect(page.locator('tbody').getByText(name)).toBeVisible();
+    }
+
+    // Iniciais, procedimento e hospital; nome do paciente e do médico nem no código da página.
+    await expect(page.getByRole('heading', { name: 'Paciente: P. A.' })).toBeVisible();
+    await expect(page.getByText(`${procedure} | ${hospital}`)).toBeVisible();
+    const html = await page.content();
+    for (const value of hidden) {
+        expect(html).not.toContain(value);
     }
 
     expect(await page.evaluate(() => Boolean(window.Echo))).toBe(hasKey);

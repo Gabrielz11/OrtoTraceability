@@ -68,4 +68,7 @@ file_put_contents("{$dir}/fixture.json", json_encode([
     'firstGuideSurgeryId' => $firstGuide->id,
     'replacedSurgeryId' => $replaced->id,
     'materials' => $surgery->materials->pluck('nome')->all(),
+    'procedure' => $surgery->procedimento ?: 'Procedimento não informado',
+    'hospital'  => $surgery->hospital,
+    'private'   => [$surgery->paciente, $surgery->medico],
 ]));

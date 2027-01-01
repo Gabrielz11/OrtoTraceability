@@ -236,7 +236,10 @@ class CsvImportService
                 }
             } elseif ($locked->import_type === 'billing_observations') {
                 // Agrupa linhas válidas por (surgery_id, document_ref)
-                $groups = $validRecords->groupBy(fn ($r) => $r->normalized_payload['surgery_id'] . '|' . $r->normalized_payload['document_ref']);
+                // As cirurgias são travadas em ordem de id, para duas importações não se bloquearem mutuamente.
+                $groups = $validRecords
+                    ->groupBy(fn ($r) => $r->normalized_payload['surgery_id'] . '|' . $r->normalized_payload['document_ref'])
+                    ->sortBy(fn ($group) => (int) $group->first()->normalized_payload['surgery_id']);
 
                 foreach ($groups as $groupRecords) {
                     $first   = $groupRecords->first()->normalized_payload;
@@ -265,6 +268,8 @@ class CsvImportService
                         $first['document_ref'],
                         $lines,
                         sourceSystem: $locked->source_system,
+                        // Só vale quando o documento já existe e o conteúdo mudou.
+                        revisionReason: "Importação CSV, lote #{$locked->id}",
                     );
 
                     foreach ($groupRecords as $rec) {
@@ -300,7 +305,7 @@ class CsvImportService
             );
 
             return $locked->fresh('records');
-        });
+        }, 3);
     }
 
     /**

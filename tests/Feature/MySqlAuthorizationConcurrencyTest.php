@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Modules\Authorization\Application\Services\AuthorizationService;
 use App\Modules\Authorization\Domain\Models\Authorization;
 use App\Modules\Authorization\Domain\Models\AuthorizationItem;
+use App\Modules\Billing\Application\Services\BillingObservationService;
+use App\Modules\Billing\Domain\Models\BillingObservation;
 use App\Modules\Identity\Domain\Models\Tenant;
 use App\Modules\Surgery\Domain\Models\Surgery;
 use Illuminate\Support\Facades\Artisan;
@@ -149,6 +151,21 @@ class MySqlAuthorizationConcurrencyTest extends TestCase
 
         $this->assertStringStartsWith('READY ERR:DomainException', $adding->getOutput(), $this->describe($adding));
         $this->assertSame(0, AuthorizationItem::count());
+    }
+
+    public function test_the_same_invoice_sent_twice_creates_one_revision(): void
+    {
+        $body = sprintf(
+            '$surgery = %s::find(%d); %s app(%s::class)->recordRevision($surgery, "FAT-PAR-1", [["product_ref" => "X", "quantity" => "1", "currency" => "BRL"]]); echo "OK";',
+            Surgery::class, $this->surgery->id, $this->readyAndWait(), BillingObservationService::class
+        );
+        $processes = [$this->child($this->user->id, $body), $this->child($this->user->id, $body)];
+
+        $this->releaseTogether(...$processes);
+
+        $details = $this->describe($processes[0]) . ' | ' . $this->describe($processes[1]);
+        $this->assertSame(['READY OK', 'READY OK'], array_map(fn (Process $p) => $p->getOutput(), $processes), $details);
+        $this->assertSame([1], BillingObservation::pluck('revision')->all(), $details);
     }
 
     /** O tenant vem antes da cirurgia: quem espera por ele não pode já estar segurando a cirurgia. */

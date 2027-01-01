@@ -4,6 +4,7 @@ namespace App\Modules\Billing\Application\Services;
 
 use App\Modules\Billing\Domain\Models\BillingObservation;
 use App\Modules\Billing\Domain\Models\BillingObservationLine;
+use App\Modules\Billing\Domain\Exceptions\UnauthorizedReplacement;
 use App\Modules\Identity\Domain\Models\Tenant;
 use App\Modules\Surgery\Domain\Models\Surgery;
 use DomainException;
@@ -21,6 +22,7 @@ class BillingObservationService
      * Records and confirms a billing observation revision, superseding the current one of the same document.
      * Sending the current content again returns it instead of creating another revision.
      *
+     * @param ?array<int,int> $replaceable ids que podem ser substituídos; null não restringe
      * @param array<int, array{product_template_id?:?int, product_ref:string, business_line_key?:?string, line_type?:string, reverses_line_id?:?int, item_category?:string, quantity:string, uom?:string, unit_price?:?string, currency:string}> $lines
      */
     public function recordRevision(
@@ -31,7 +33,8 @@ class BillingObservationService
         string $completenessStatus = 'complete',
         ?BillingObservation $supersedes = null,
         ?string $revisionReason = null,
-        ?Carbon $observedAt = null
+        ?Carbon $observedAt = null,
+        ?array $replaceable = null
     ): BillingObservation {
         $tenantId = (auth()->hasUser() ? auth()->user()->tenant_id : null)
             ?? (int) $surgery->tenant_id
@@ -47,7 +50,7 @@ class BillingObservationService
         // quando esta é a transação mais externa.
         return DB::transaction(function () use (
             $tenantId, $surgery, $externalDocumentRef, $sourceSystem,
-            $completenessStatus, $supersedes, $revisionReason, $observedAt, $validatedLines
+            $completenessStatus, $supersedes, $revisionReason, $observedAt, $validatedLines, $replaceable
         ) {
             Tenant::whereKey($tenantId)->sharedLock()->first();
             if (!Surgery::whereKey($surgery->id)->lockForUpdate()->first()) {
@@ -74,6 +77,11 @@ class BillingObservationService
 
             if ($supersedes && $current?->id !== $supersedes->id) {
                 throw new DomainException('Esta fatura já foi revisada. Abra a revisão atual e corrija a partir dela.');
+            }
+
+            // Conferido já com os locks: o que está vigente agora precisa ser o que foi mostrado.
+            if ($current && $replaceable !== null && !in_array($current->id, $replaceable, true)) {
+                throw new UnauthorizedReplacement("A fatura {$externalDocumentRef} tem outra revisão vigente.");
             }
 
             if ($current && trim((string) $revisionReason) === '') {
@@ -118,6 +126,74 @@ class BillingObservationService
 
             return $obs->load('lines');
         }, 3);
+    }
+
+    /**
+     * O que seria substituído ao gravar estas linhas, para conferência antes de confirmar. Não trava nem grava.
+     *
+     * @return ?array{current_id:int, revision:int, source_system:string, changes:array<int,array<string,?string>>}
+     */
+    public function pendingReplacement(Surgery $surgery, string $externalDocumentRef, array $lines, string $completenessStatus = 'complete'): ?array
+    {
+        $current = BillingObservation::with('lines')
+            ->where('surgery_id', $surgery->id)
+            ->where('external_document_ref', $externalDocumentRef)
+            ->where('document_state', 'confirmed')
+            ->orderByDesc('revision')
+            ->orderByDesc('id')
+            ->first();
+        $validated = $this->validateLines($lines);
+
+        if (!$current || $this->sameContent($current, $completenessStatus, $validated)) {
+            return null;
+        }
+
+        $before = $this->totalsByLine($current->lines->map(fn (BillingObservationLine $line) => $line->only([
+            'business_line_key', 'product_ref', 'line_type', 'currency', 'quantity', 'total_amount',
+        ]))->all());
+        $after = $this->totalsByLine($validated);
+        $changes = [];
+
+        foreach (array_keys($before + $after) as $key) {
+            [$fromQuantity, $fromTotal] = $before[$key] ?? [null, null];
+            [$toQuantity, $toTotal] = $after[$key] ?? [null, null];
+
+            if ($fromQuantity !== $toQuantity || $fromTotal !== $toTotal) {
+                $changes[] = [
+                    'line'          => $key,
+                    'quantity_from' => $fromQuantity,
+                    'quantity_to'   => $toQuantity,
+                    'total_from'    => $fromTotal,
+                    'total_to'      => $toTotal,
+                ];
+            }
+        }
+
+        return [
+            'current_id'    => $current->id,
+            'revision'      => $current->revision,
+            'source_system' => $current->source_system,
+            'changes'       => $changes,
+        ];
+    }
+
+    /** Soma quantidade e valor por linha de negócio; sem preço em alguma parte, o total fica ausente. */
+    private function totalsByLine(array $lines): array
+    {
+        $out = [];
+
+        foreach ($lines as $line) {
+            $key = "{$line['business_line_key']} · {$line['product_ref']} · {$line['line_type']} · {$line['currency']}";
+            [$quantity, $total] = $out[$key] ?? ['0.0000', '0.0000'];
+            $amount = $line['total_amount'];
+
+            $out[$key] = [
+                $this->decAdd($quantity, (string) $line['quantity']),
+                $total === null || $amount === null ? null : $this->decAdd($total, (string) $amount),
+            ];
+        }
+
+        return $out;
     }
 
     private function sameContent(BillingObservation $current, string $completenessStatus, array $lines): bool

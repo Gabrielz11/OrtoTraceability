@@ -84,5 +84,15 @@
     "Cobrança": "Charge",
     "Estorno": "Credit reversal",
     "Registrar cobrança": "Record billing",
-    "Use ponto como separador decimal.": "Use a dot as the decimal separator."
+    "Use ponto como separador decimal.": "Use a dot as the decimal separator.",
+    "Faturas vigentes que serão substituídas": "Current invoices that will be replaced",
+    "Confira antes de confirmar. Sem a autorização abaixo, o lote inteiro é recusado.": "Check before confirming. Without the authorization below, the whole batch is refused.",
+    "Cirurgia": "Surgery",
+    "Origem": "Source",
+    "Linha": "Line",
+    "Valor total": "Total amount",
+    "Quantidade e valor não mudam; mudam outros campos das linhas.": "Quantity and amount are unchanged; other line fields differ.",
+    "Autorizo substituir as faturas listadas": "I authorize replacing the listed invoices",
+    "Motivo da substituição": "Reason for replacement",
+    "Selecione o produto": "Select the product"
 }

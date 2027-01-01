@@ -69,17 +69,33 @@ class ImportController extends Controller
     {
         $batch->load(['records', 'uploader', 'committer']);
 
+        $replacements = $this->importService->pendingReplacements($batch);
+
         if ($request->expectsJson()) {
-            return response()->json(['batch' => (new ImportBatchResource($batch))->resolve($request)]);
+            // Só aparece quando há o que conferir: quem confirma pela API devolve os current_id em `replaces`.
+            return response()->json(['batch' => (new ImportBatchResource($batch))->resolve($request)]
+                + ($replacements ? ['replacements' => $replacements] : []));
         }
 
-        return view('imports.show', compact('batch'));
+        return view('imports.show', compact('batch', 'replacements'));
     }
 
     public function commit(Request $request, ImportBatch $batch): RedirectResponse|JsonResponse
     {
+        $validated = $request->validate([
+            'authorize_replacement' => 'sometimes|boolean',
+            'replacement_reason'    => 'nullable|string|max:200',
+            'replaces'              => 'sometimes|array|max:1000',
+            'replaces.*'            => 'integer',
+        ]);
+
         try {
-            $committed = $this->importService->commitBatch($batch, $request->user());
+            $committed = $this->importService->commitBatch(
+                $batch,
+                $request->user(),
+                ($validated['authorize_replacement'] ?? false) ? ($validated['replacement_reason'] ?? null) : null,
+                $validated['replaces'] ?? [],
+            );
         } catch (DomainException $e) {
             return $this->errorResponse($request, $e->getMessage(), 422);
         }

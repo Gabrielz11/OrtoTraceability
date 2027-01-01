@@ -1,5 +1,5 @@
 <x-display.layouts.kiosk>
-    <div x-data="surgeryDisplay({{ $surgery->id }}, {{ $surgery->materials->toJson() }})" class="h-full grid grid-cols-12 gap-8">
+    <div x-data="surgeryDisplay({{ $surgeryId }}, {{ $materials->toJson() }})" class="h-full grid grid-cols-12 gap-8">
         
         <!-- Left Column: Surgery Info & Materials (2/3) -->
         <div class="col-span-8 flex flex-col space-y-8">
@@ -9,11 +9,11 @@
                 <div class="flex justify-between items-start">
                     <div>
                         <h2 class="text-slate-400 text-sm font-bold uppercase tracking-widest font-mono-tech mb-1">Live Procedure Display</h2>
-                        <h1 class="text-3xl font-bold text-white tracking-tight">Paciente: {{ $surgery->paciente }}</h1>
-                        <p class="text-slate-400 text-lg mt-1">{{ $surgery->medico }} | {{ $surgery->hospital }}</p>
+                        <h1 class="text-3xl font-bold text-white tracking-tight">Paciente: {{ $patientInitials }}</h1>
+                        <p class="text-slate-400 text-lg mt-1">{{ $procedure ?: 'Procedimento não informado' }} | {{ $hospital }}</p>
                     </div>
                     <div class="px-4 py-2 bg-emerald-500/10 border border-emerald-500/20 rounded text-emerald-500 font-bold font-mono-tech text-xl">
-                        ID-{{ str_pad($surgery->id, 4, '0', STR_PAD_LEFT) }}
+                        ID-{{ str_pad($surgeryId, 4, '0', STR_PAD_LEFT) }}
                     </div>
                 </div>
             </div>

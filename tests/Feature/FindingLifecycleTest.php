@@ -186,13 +186,13 @@ class FindingLifecycleTest extends TestCase
         $this->assertSame('info', $occurrence->severity);
         $this->assertSame('AUD-002', $occurrence->rule_key);
         $this->assertSame('case', $occurrence->subject_key);
-        $this->assertSame('1.0.0', $occurrence->rule_version);
+        $this->assertSame('1.1.0', $occurrence->rule_version);
         $this->assertSame($finding->last_input_fingerprint, $occurrence->input_fingerprint);
         $this->assertStringContainsString('deixou de ser avaliado', $occurrence->explanation);
 
         // Não altera o resultado geral nem a versão das regras.
         $this->assertSame('PASS', $run2->overall_outcome);
-        $this->assertSame('1.0.0', $run2->rule_set_version);
+        $this->assertSame('1.1.0', $run2->rule_set_version);
 
         // A trilha conta todas as ocorrências gravadas.
         $trail = SecurityAuditEvent::where('action', 'audit_run.completed')->where('subject_id', (string) $run2->id)->sole();
@@ -436,7 +436,7 @@ class FindingLifecycleTest extends TestCase
             'quantidade_autorizada' => $quantity,
             'coberto'               => true,
         ]]);
-        $service->confirm($auth, 'complete', now()->utc());
+        $service->confirm($auth, 'complete', now()->utc(), 'Complemento da guia');
     }
 
     private function useAtHospital(Surgery $surgery, string $code, int $quantity): void

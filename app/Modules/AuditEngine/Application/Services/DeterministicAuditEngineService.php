@@ -12,6 +12,7 @@ use App\Modules\Authorization\Application\Services\AuthorizationService;
 use App\Modules\Billing\Domain\Models\BillingObservation;
 use App\Modules\Evidence\Application\Services\SecurityAuditService;
 use App\Modules\Evidence\Domain\Models\EvidenceLink;
+use App\Modules\Stock\Domain\CatalogCodeIndex;
 use App\Modules\Stock\Domain\Models\ProductTemplate;
 use App\Modules\Surgery\Domain\Models\Surgery;
 use App\Modules\Traceability\Domain\Models\CustodyEvent;
@@ -29,7 +30,7 @@ use Illuminate\Support\Facades\DB;
  */
 class DeterministicAuditEngineService
 {
-    public const RULE_SET_VERSION = '1.0.0';
+    public const RULE_SET_VERSION = '1.1.0';
 
     private const RULE_CATALOG = [
         'AUD-001' => 'Identificação obrigatória por produto (lote/série)',
@@ -82,8 +83,14 @@ class DeterministicAuditEngineService
         $snapshotHash = hash('sha256', json_encode($snapshot, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
 
         // A impressão digital do achado identifica os fatos; o instante da auditoria não é um fato.
+        // O mapeamento também não: é deduzido do catálogo, e só a AUD-002 deve reagir quando ele muda.
+        $facts = array_diff_key($snapshot, ['reference_time' => true]);
+        $facts['authorization']['lines'] = array_map(
+            fn ($line) => array_diff_key($line, ['mapped' => true, 'catalog_code' => true]),
+            $facts['authorization']['lines']
+        );
         $factsHash = hash('sha256', json_encode(
-            array_diff_key($snapshot, ['reference_time' => true]),
+            $facts,
             JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
         ));
 
@@ -351,7 +358,11 @@ class DeterministicAuditEngineService
 
         $authLines = [];
         if ($auth) {
+            $catalog = CatalogCodeIndex::forTenant($tenantId);
             foreach ($auth->items as $item) {
+                // O produto escolhido prevalece sobre o código gravado na linha.
+                $product = ($item->product_template_id ? ProductTemplate::forTenant($tenantId)->find($item->product_template_id) : null)
+                    ?? $catalog->match($item->codigo_produto);
                 $code = $item->codigo_produto ?: ($item->product_template_id ? ProductTemplate::withoutGlobalScope('tenant')->where('id', $item->product_template_id)->value('codigo') : $item->descricao_produto);
                 $authLines[] = [
                     'id'                  => $item->id,
@@ -360,6 +371,8 @@ class DeterministicAuditEngineService
                     'quantity'            => bcadd((string) $item->quantidade_autorizada, '0', 4),
                     'uom'                 => (string) ($item->uom ?? 'EA'),
                     'coberto'             => (bool) $item->coberto,
+                    'mapped'              => $product !== null,
+                    'catalog_code'        => $product?->codigo,
                 ];
             }
         }
@@ -541,7 +554,11 @@ class DeterministicAuditEngineService
         ]];
     }
 
-    /** AUD-002: Consumo (U) versus Autorização (A) — delta_auth = max(U - A, 0) */
+    /**
+     * AUD-002: Consumo (U) versus Autorização (A) — delta_auth = max(U - A, 0).
+     * Só linhas cobertas com produto do catálogo contam em A. As cobertas sem produto (linhas livres) podem deixar
+     * o excesso em UNKNOWN, salvo quando há linha não coberta do próprio produto.
+     */
     private function evaluateAud002(array $snap, array $policy): array
     {
         $authOutcome = $snap['authorization']['outcome'];
@@ -572,12 +589,29 @@ class DeterministicAuditEngineService
         }
 
         $authorized = [];
+        $units      = [];
+        $unmapped   = [];
+        $denied     = [];
         foreach ($snap['authorization']['lines'] as $l) {
             if (!$l['coberto']) {
+                if ($l['mapped']) {
+                    $denied[$l['catalog_code']] = true;
+                }
                 continue;
             }
-            $code = $l['product_code'];
+            if (!$l['mapped']) {
+                $unmapped[] = $l;
+                continue;
+            }
+            $code = $l['catalog_code'];
             $authorized[$code] = bcadd($authorized[$code] ?? '0.0000', $l['quantity'], 4);
+            $units[$code][$this->normalizeUnit($l['uom'])] = true;
+        }
+
+        foreach ($snap['custody_events'] as $ev) {
+            foreach ($ev['event_type'] === 'consume' ? $ev['lines'] : [] as $l) {
+                $units[$l['product_code']][$this->normalizeUnit($l['uom'])] = true;
+            }
         }
 
         $consumed = $this->aggregateConsumedByProduct($snap);
@@ -593,25 +627,41 @@ class DeterministicAuditEngineService
             ]];
         }
 
+        $authorizationRef = ['authorization:' . $snap['authorization']['id'] . '@v' . $snap['authorization']['revision']];
+
         $results = [];
         foreach ($products as $code) {
             $u = $consumed[$code] ?? '0.0000';
             $a = $authorized[$code] ?? '0.0000';
             $diff = bcsub($u, $a, 4);
             $delta = bccomp($diff, '0.0000', 4) > 0 ? $diff : '0.0000';
+            // Sem unidade única, o excesso não é comparável com as linhas não mapeadas.
+            $unit = count($units[$code]) === 1 ? (string) array_key_first($units[$code]) : null;
 
             if (bccomp($delta, '0.0000', 4) > 0) {
+                // Produto negado pela guia não é coberto por linha livre.
+                $isDenied = isset($denied[$code]);
+                $doubt    = $isDenied ? null : $this->unmappedDoubt($unmapped, $delta, $unit);
+                $reason   = match (true) {
+                    $isDenied        => ' A guia negou cobertura para este produto: a diferença está sem cobertura confirmada.',
+                    $doubt !== null  => $doubt,
+                    $unmapped !== [] => ' O excesso também passa da quantidade autorizada sem produto identificado.',
+                    default          => '',
+                };
+
                 $results[] = [
                     'rule_key'       => 'AUD-002',
                     'subject_key'    => "product:{$code}",
-                    'outcome'        => 'FAIL',
-                    'severity'       => 'high',
+                    'outcome'        => $doubt === null ? 'FAIL' : 'UNKNOWN',
+                    'severity'       => $doubt === null ? 'high' : 'warning',
                     'expected_value' => $a,
                     'observed_value' => $u,
                     'delta_value'    => $delta,
-                    'unit'           => 'EA',
-                    'evidence_refs'  => ['authorization:' . $snap['authorization']['id'] . '@v' . $snap['authorization']['revision']],
-                    'explanation'    => "Consumo confirmado ({$u}) excede quantidade autorizada ({$a}) para {$code} em +{$delta} EA.",
+                    'unit'           => $unit ?? 'EA',
+                    'evidence_refs'  => $authorizationRef,
+                    'missing_inputs' => $doubt === null ? [] : array_map(fn ($l) => "authorization_item:{$l['id']}", $unmapped),
+                    'explanation'    => "Consumo confirmado ({$u}) excede quantidade autorizada ({$a}) para {$code} em +{$delta} " . ($unit ?? 'EA') . '.'
+                        . $reason,
                 ];
             } else {
                 $results[] = [
@@ -622,13 +672,47 @@ class DeterministicAuditEngineService
                     'expected_value' => $a,
                     'observed_value' => $u,
                     'delta_value'    => '0.0000',
-                    'unit'           => 'EA',
+                    'unit'           => $unit ?? 'EA',
                     'explanation'    => "Consumo ({$u}) dentro da quantidade autorizada ({$a}) para {$code}.",
                 ];
             }
         }
 
         return $results;
+    }
+
+    /**
+     * Motivo pelo qual as linhas cobertas sem produto impedem concluir que houve excesso, ou null se não
+     * impedem. Cada excesso é comparado sozinho com a soma dessas linhas. O texto pede a identificação do produto.
+     *
+     * @param list<array<string, mixed>> $unmapped
+     */
+    private function unmappedDoubt(array $unmapped, string $excess, ?string $unit): ?string
+    {
+        $total     = '0.0000';
+        $otherUnit = false;
+        foreach ($unmapped as $line) {
+            if ($unit !== null && $this->normalizeUnit($line['uom']) === $unit) {
+                $total = bcadd($total, $line['quantity'], 4);
+            } else {
+                $otherUnit = true;
+            }
+        }
+
+        $ask = ' Identifique o produto da linha livre na guia.';
+
+        if (bccomp($excess, $total, 4) <= 0) {
+            return " Há quantidade autorizada sem produto identificado ({$total} {$unit}) que pode cobrir o excesso." . $ask;
+        }
+
+        return $otherUnit
+            ? ' Há quantidade autorizada sem produto identificado em unidade diferente, que não pode ser comparada com o excesso.' . $ask
+            : null;
+    }
+
+    private function normalizeUnit(string $uom): string
+    {
+        return mb_strtoupper(trim($uom));
     }
 
     /** AUD-003: Cobrança observada (B) versus Consumo (U) — delta_bill = max(B - U, 0) */
@@ -1190,7 +1274,7 @@ class DeterministicAuditEngineService
                 ['rule_key' => $key, 'version' => self::RULE_SET_VERSION],
                 [
                     'status'       => 'published',
-                    'effective_at' => Carbon::parse('2026-01-01 00:00:00', 'UTC'),
+                    'effective_at' => Carbon::parse('2027-01-01 00:00:00', 'UTC'),
                     'config_hash'  => hash('sha256', $key . ':' . self::RULE_SET_VERSION),
                     'spec'         => ['description' => $description],
                 ]

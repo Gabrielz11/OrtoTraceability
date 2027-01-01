@@ -21,7 +21,7 @@
 @endphp
 
 <div class="flex flex-col gap-8" x-data="{
-    tab: @js(in_array(request('tab'), ['materials', 'kits', 'authorization', 'evidence', 'audit_engine', 'history'], true) ? request('tab') : 'materials'),
+    tab: @js(in_array(request('tab'), ['materials', 'kits', 'authorization', 'evidence', 'audit_engine', 'history'], true) ? request('tab') : old('tab', 'materials')),
     disclaimerModal: false,
     disclaimerAction: '',
     disclaimerMaterialName: '',
@@ -77,6 +77,16 @@
         </script>
         @endif
     </div>
+
+    @if($errors->any())
+    <div class="p-4 rounded-2xl border border-red-200 bg-red-50 text-danger text-sm">
+        <ul class="list-disc list-inside">
+            @foreach($errors->all() as $error)
+                <li>{{ $error }}</li>
+            @endforeach
+        </ul>
+    </div>
+    @endif
 
     <!-- Status Banner -->
     <div class="p-6 rounded-2xl flex flex-wrap items-center justify-between gap-4 border-2 {{ $surgery->status == 'realizada' ? 'bg-green-50 border-green-200 text-success' : ($surgery->status == 'cancelada' ? 'bg-red-50 border-red-200 text-danger' : 'bg-blue-50 border-blue-200 text-primary') }}">
@@ -430,119 +440,7 @@
     </div>
 
     <!-- TAB 3: Insurance Authorization Tab -->
-    <div x-show="tab === 'authorization'" class="flex flex-col gap-6">
-        @if($surgery->authorization)
-            @php $auth = $surgery->authorization; @endphp
-            <div class="bg-white rounded-2xl border border-border p-6 shadow-sm flex flex-col gap-6">
-                <div class="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
-                    <div>
-                        <p class="text-xs font-bold uppercase text-text-secondary">Guia de Autorização OPME</p>
-                        <h3 class="text-xl font-bold text-text-primary">{{ $auth->plano_saude }}</h3>
-                        <p class="text-xs text-text-secondary mt-1">
-                            Código/Guia: <span class="font-bold text-text-primary">{{ $auth->codigo_autorizacao ?? 'Não informado' }}</span>
-                            @if($auth->validade_autorizacao)
-                                • Validade: {{ $auth->validade_autorizacao->format('d/m/Y') }}
-                            @endif
-                        </p>
-                    </div>
-                    <span class="px-3 py-1 rounded-full text-xs font-bold {{ $auth->status === 'recebida' ? 'bg-green-100 text-success' : ($auth->status === 'vencida' ? 'bg-red-100 text-danger' : 'bg-amber-100 text-amber-700') }}">
-                        {{ strtoupper($auth->status) }}
-                    </span>
-                </div>
-
-                <!-- Authorized Items Table -->
-                <div>
-                    <h4 class="font-bold text-sm text-text-primary mb-3">Materiais Autorizados pelo Convênio</h4>
-                    <table class="w-full text-left text-sm border border-border rounded-xl overflow-hidden">
-                        <thead class="bg-surface text-xs text-text-secondary border-b border-border">
-                            <tr>
-                                <th class="px-4 py-2.5">Código</th>
-                                <th class="px-4 py-2.5">Descrição do Material</th>
-                                <th class="px-4 py-2.5 text-center">Qtd. Autorizada</th>
-                                <th class="px-4 py-2.5 text-center">Cobertura</th>
-                                <th class="px-4 py-2.5 text-right">Ação</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-border">
-                            @forelse($auth->items as $authItem)
-                            <tr>
-                                <td class="px-4 py-3 font-mono text-xs">{{ $authItem->codigo_produto ?? '—' }}</td>
-                                <td class="px-4 py-3 font-semibold">{{ $authItem->descricao_produto }}</td>
-                                <td class="px-4 py-3 text-center font-bold">{{ $authItem->quantidade_autorizada }}</td>
-                                <td class="px-4 py-3 text-center">
-                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold {{ $authItem->coberto ? 'bg-green-100 text-success' : 'bg-red-100 text-danger' }}">
-                                        {{ $authItem->coberto ? 'COBERTO' : 'NÃO COBERTO' }}
-                                    </span>
-                                </td>
-                                <td class="px-4 py-3 text-right">
-                                    @if($canOperate)
-                                        <form action="{{ route('authorizations.remove-item', [$auth, $authItem]) }}" method="POST">
-                                            @csrf @method('DELETE')
-                                            <button class="text-xs font-bold text-danger hover:underline">Remover</button>
-                                        </form>
-                                    @else
-                                        <span class="text-[11px] text-text-secondary italic">Somente leitura</span>
-                                    @endif
-                                </td>
-                            </tr>
-                            @empty
-                            <tr>
-                                <td colspan="5" class="px-4 py-6 text-center text-xs text-text-secondary italic">
-                                    Nenhum item listado na guia ainda. Adicione abaixo os materiais autorizados no papel do convênio.
-                                </td>
-                            </tr>
-                            @endforelse
-                        </tbody>
-                    </table>
-                </div>
-
-                <!-- Add Item to Authorization -->
-                @if($canOperate)
-                <form action="{{ route('authorizations.add-item', $auth) }}" method="POST" class="p-4 bg-surface rounded-xl border border-border grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-                    @csrf
-                    <div class="md:col-span-3 flex flex-col gap-1">
-                        <label class="text-[10px] font-bold uppercase text-text-secondary">Código Produto (Opcional)</label>
-                        <input type="text" name="codigo_produto" list="catalog-codes" placeholder="Ex: DEMO-CUP-54" class="bg-white border border-border rounded-lg px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-primary">
-                        <datalist id="catalog-codes">
-                            @foreach($catalog_products as $cp)
-                                <option value="{{ $cp->codigo }}">{{ $cp->nome }}</option>
-                            @endforeach
-                        </datalist>
-                    </div>
-                    <div class="md:col-span-5 flex flex-col gap-1">
-                        <label class="text-[10px] font-bold uppercase text-text-secondary">Descrição do Material Autorizado</label>
-                        <input type="text" name="descricao_produto" required placeholder="Ex: Componente Acetabular 54mm OrtoFicta" class="bg-white border border-border rounded-lg px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-primary">
-                    </div>
-                    <div class="md:col-span-2 flex flex-col gap-1">
-                        <label class="text-[10px] font-bold uppercase text-text-secondary">Qtd. Autorizada</label>
-                        <input type="number" name="quantidade_autorizada" value="1" min="1" required class="bg-white border border-border rounded-lg px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-primary">
-                    </div>
-                    <input type="hidden" name="coberto" value="1">
-                    <div class="md:col-span-2">
-                        <button type="submit" class="w-full py-2 bg-primary text-white rounded-lg text-xs font-bold hover:bg-primary/90 transition">
-                            + Autorizar Item
-                        </button>
-                    </div>
-                </form>
-                @endif
-            </div>
-        @else
-            <div class="bg-surface rounded-2xl border border-border p-8 text-center flex flex-col items-center gap-4">
-                <div class="w-12 h-12 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center font-bold text-xl">!</div>
-                <div>
-                    <h3 class="font-bold text-text-primary text-lg">Nenhuma autorização do convênio registrada</h3>
-                    <p class="text-sm text-text-secondary mt-1 max-w-lg">
-                        Cadastre a guia de autorização do plano de saúde ({{ $surgery->plano_saude ?? 'não informado' }}) para que o sistema valide automaticamente quais materiais do kit/estoque estão cobertos e exija disclaimer médico para itens extras.
-                    </p>
-                </div>
-                @if($canOperate)
-                    <a href="{{ route('authorizations.create', $surgery) }}" class="px-6 py-3 bg-primary text-white rounded-xl text-sm font-bold shadow-sm hover:shadow-md transition">
-                        Registrar Autorização do Convênio
-                    </a>
-                @endif
-            </div>
-        @endif
-    </div>
+    @include('surgeries.partials.authorization')
 
     <!-- TAB 4: History Tab -->
     <div x-show="tab === 'history'" class="bg-white rounded-2xl border border-border p-8 shadow-sm">
@@ -619,53 +517,7 @@
             </div>
 
             @if($canAudit)
-            <form method="POST" action="{{ route('surgeries.billing.store', $surgery) }}" class="space-y-3 bg-surface p-4 rounded-xl border border-border">
-                @csrf
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                        <label class="block text-xs font-semibold text-text-secondary mb-1">Documento / Fatura</label>
-                        <input type="text" name="document_ref" required placeholder="Ex: FAT-2026-001" class="w-full rounded-xl border border-border px-3 py-2 text-xs bg-white">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-semibold text-text-secondary mb-1">Chave da Linha</label>
-                        <input type="text" name="business_line_key" required placeholder="Ex: BL-ITEM-1" class="w-full rounded-xl border border-border px-3 py-2 text-xs bg-white">
-                    </div>
-                    <div class="sm:col-span-2">
-                        <label class="block text-xs font-semibold text-text-secondary mb-1">Produto do Catálogo</label>
-                        <select name="product_template_id" required class="w-full rounded-xl border border-border px-3 py-2 text-xs bg-white">
-                            @foreach($catalog_products as $prod)
-                                <option value="{{ $prod->id }}">{{ $prod->codigo }} — {{ $prod->nome }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <div>
-                        <label class="block text-xs font-semibold text-text-secondary mb-1">Quantidade</label>
-                        <input type="number" step="0.0001" min="0.0001" name="quantity" required value="1" class="w-full rounded-xl border border-border px-3 py-2 text-xs bg-white">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-semibold text-text-secondary mb-1">Preço Unitário (opcional)</label>
-                        <input type="number" step="0.01" min="0" name="unit_price" placeholder="Ex: 350.00" class="w-full rounded-xl border border-border px-3 py-2 text-xs bg-white">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-semibold text-text-secondary mb-1">Moeda (ISO-4217)</label>
-                        <input type="text" name="currency" value="BRL" maxlength="3" required class="w-full rounded-xl border border-border px-3 py-2 text-xs bg-white uppercase">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-semibold text-text-secondary mb-1">Tipo</label>
-                        <select name="line_type" class="w-full rounded-xl border border-border px-3 py-2 text-xs bg-white">
-                            <option value="charge">Cobrança (charge)</option>
-                            <option value="credit_reversal">Estorno (credit_reversal)</option>
-                        </select>
-                    </div>
-                    <div class="sm:col-span-2">
-                        <label class="block text-xs font-semibold text-text-secondary mb-1">Motivo da Revisão (opcional — para v2+ do mesmo documento)</label>
-                        <input type="text" name="revision_reason" maxlength="255" placeholder="Ex: Retificação de quantidade após conferência de folha de sala" class="w-full rounded-xl border border-border px-3 py-2 text-xs bg-white">
-                    </div>
-                </div>
-                <button type="submit" class="px-4 py-2 bg-primary text-white rounded-xl text-xs font-bold hover:bg-blue-700 transition">
-                    Registrar Cobrança Observada
-                </button>
-            </form>
+                @include('surgeries.partials.billing-form')
             @endif
 
             <div class="space-y-3">
@@ -682,6 +534,9 @@
                             {{ $bl->product_ref }} · {{ $bl->line_type }} · Qtd: {{ $bl->quantity }} · {{ $bl->currency }} {{ $bl->unit_price ?? 'N/I' }}
                         </div>
                     @endforeach
+                    @if($canAudit && $obs->document_state === 'confirmed')
+                        <a href="{{ route('surgeries.show', ['surgery' => $surgery, 'tab' => 'evidence', 'corrigir' => $obs->id]) }}" class="inline-block text-primary dark:text-blue-400 font-bold hover:underline">{{ __('Corrigir fatura') }}</a>
+                    @endif
                     @if($obs->revision_reason)
                         <div class="text-[11px] text-text-secondary italic">Motivo da revisão: {{ $obs->revision_reason }}</div>
                     @endif

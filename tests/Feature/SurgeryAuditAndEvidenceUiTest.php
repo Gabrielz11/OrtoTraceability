@@ -61,12 +61,7 @@ class SurgeryAuditAndEvidenceUiTest extends TestCase
         $this->actingAs($instrumentatorA)
             ->post(route('surgeries.billing.store', $surgery), [
                 'document_ref'        => 'FAT-UI-1',
-                'product_template_id' => $product->id,
-                'business_line_key'   => 'BL-1',
-                'quantity'            => 2,
-                'unit_price'          => 150.00,
-                'currency'            => 'BRL',
-                'line_type'           => 'charge',
+                'lines'               => [['product_template_id' => $product->id, 'business_line_key' => 'BL-1', 'quantity' => '2', 'unit_price' => '150.00', 'currency' => 'BRL', 'line_type' => 'charge']],
             ])
             ->assertForbidden();
 
@@ -87,12 +82,7 @@ class SurgeryAuditAndEvidenceUiTest extends TestCase
         $this->actingAs($auditorA)
             ->post(route('surgeries.billing.store', $surgery), [
                 'document_ref'        => 'FAT-UI-1',
-                'product_template_id' => $product->id,
-                'business_line_key'   => 'BL-1',
-                'quantity'            => 2,
-                'unit_price'          => 150.00,
-                'currency'            => 'BRL',
-                'line_type'           => 'charge',
+                'lines'               => [['product_template_id' => $product->id, 'business_line_key' => 'BL-1', 'quantity' => '2', 'unit_price' => '150.00', 'currency' => 'BRL', 'line_type' => 'charge']],
             ])
             ->assertRedirect();
 
@@ -104,12 +94,7 @@ class SurgeryAuditAndEvidenceUiTest extends TestCase
         $this->actingAs($auditorA)
             ->post(route('surgeries.billing.store', $surgery), [
                 'document_ref'        => 'FAT-UI-1',
-                'product_template_id' => $product->id,
-                'business_line_key'   => 'BL-1',
-                'quantity'            => 1,
-                'unit_price'          => 150.00,
-                'currency'            => 'BRL',
-                'line_type'           => 'charge',
+                'lines'               => [['product_template_id' => $product->id, 'business_line_key' => 'BL-1', 'quantity' => '1', 'unit_price' => '150.00', 'currency' => 'BRL', 'line_type' => 'charge']],
                 'revision_reason'     => 'Retificação após conferência documental',
             ])
             ->assertRedirect();

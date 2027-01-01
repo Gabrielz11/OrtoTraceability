@@ -171,7 +171,7 @@ php vendor/phpunit/phpunit/phpunit -c phpunit.mysql.xml     # full suite
 - The ledger does not check that a lot or serial number belongs to the product on the line, and accepts a second receipt of the same serial.
 - `GET /api/surgeries` and `GET /api/surgeries/{id}` return the patient name, the doctor and the case notes by design, to any authenticated user of the surgery's tenant, whatever the role ([resource](app/Http/Resources/SurgeryResource.php)).
 - Free text and imported CSV rows are returned as entered, extra columns included: nothing redacts them. The import only trims surrounding spaces and drops a `tenant_id` column ([import service](app/Modules/Import/Application/Services/CsvImportService.php)).
-- A kiosk link opens without login for 12 hours and shows the patient's and the doctor's names ([screen](resources/views/display/surgery.blade.php), [test](tests/Feature/DivergenceAndKioskExposureTest.php)).
+- A kiosk link opens without login for 12 hours and shows the patient's initials, the procedure and the hospital, not the patient's or the doctor's name ([screen](resources/views/display/surgery.blade.php), [test](tests/Feature/DivergenceAndKioskExposureTest.php)).
 - The interface is only partly translated to English.
 - Triggers cover the ledger, audit logs, security events and review decisions. They do not stop a database administrator from dropping them, truncating a table or editing balances (which can be rebuilt).
 - The hash chain covers security events, not custody events. It has no external anchor, so removing the newest entries or rewriting the whole chain goes undetected.

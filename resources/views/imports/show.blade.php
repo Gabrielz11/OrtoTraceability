@@ -11,7 +11,7 @@
             <p class="text-xs text-text-secondary font-mono">{{ $batch->original_filename }} · SHA-256: {{ $batch->file_sha256 }}</p>
         </div>
 
-        @if($batch->status === 'staged' && $batch->valid_rows > 0)
+        @if($batch->status === 'staged' && $batch->valid_rows > 0 && !$replacements)
         <form method="POST" action="{{ route('imports.commit', $batch) }}">
             @csrf
             <button type="submit" class="bg-success text-white text-sm font-semibold rounded-xl px-5 py-2.5 hover:bg-green-700 transition">
@@ -26,6 +26,62 @@
     @endif
     @if(session('error'))
         <div class="p-4 rounded-xl bg-red-50 border border-red-200 text-red-800 text-sm">{{ session('error') }}</div>
+    @endif
+
+    @if($batch->status === 'staged' && $replacements)
+    <form method="POST" action="{{ route('imports.commit', $batch) }}" class="bg-white border border-amber-300 rounded-2xl p-5 flex flex-col gap-4">
+        @csrf
+        <div>
+            <h2 class="text-base font-bold text-text-primary">{{ __('Faturas vigentes que serão substituídas') }}</h2>
+            <p class="text-xs text-text-secondary mt-1">{{ __('Confira antes de confirmar. Sem a autorização abaixo, o lote inteiro é recusado.') }}</p>
+        </div>
+
+        @foreach($replacements as $replacement)
+        <div class="border border-border rounded-xl p-3 space-y-2">
+            <input type="hidden" name="replaces[]" value="{{ $replacement['current_id'] }}">
+            <p class="text-sm font-bold text-text-primary">
+                {{ $replacement['document_ref'] }} · {{ __('Cirurgia') }} #{{ $replacement['surgery_id'] }}
+                <span class="font-normal text-text-secondary">· {{ __('Revisão') }} {{ $replacement['revision'] }} · {{ __('Origem') }}: {{ $replacement['source_system'] }}</span>
+            </p>
+            @if($replacement['changes'])
+            <div class="overflow-x-auto">
+                <table class="min-w-full text-xs">
+                    <thead class="text-text-secondary text-left">
+                        <tr>
+                            <th class="py-1 pr-4">{{ __('Linha') }}</th>
+                            <th class="py-1 pr-4">{{ __('Quantidade') }}</th>
+                            <th class="py-1">{{ __('Valor total') }}</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-border font-mono text-text-primary">
+                        @foreach($replacement['changes'] as $change)
+                        <tr>
+                            <td class="py-1 pr-4">{{ $change['line'] }}</td>
+                            <td class="py-1 pr-4 whitespace-nowrap">{{ $change['quantity_from'] ?? '—' }} → {{ $change['quantity_to'] ?? '—' }}</td>
+                            <td class="py-1 whitespace-nowrap">{{ $change['total_from'] ?? '—' }} → {{ $change['total_to'] ?? '—' }}</td>
+                        </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+            @else
+                <p class="text-xs text-text-secondary">{{ __('Quantidade e valor não mudam; mudam outros campos das linhas.') }}</p>
+            @endif
+        </div>
+        @endforeach
+
+        <label class="flex items-center gap-2 text-sm text-text-primary">
+            <input type="checkbox" name="authorize_replacement" value="1" @checked(old('authorize_replacement'))>
+            {{ __('Autorizo substituir as faturas listadas') }}
+        </label>
+        <label class="block">
+            <span class="block text-xs font-semibold text-text-secondary mb-1">{{ __('Motivo da substituição') }}</span>
+            <input type="text" name="replacement_reason" maxlength="200" value="{{ old('replacement_reason') }}" placeholder="{{ __('Não informe dados do paciente.') }}" class="w-full rounded-xl border border-border px-3 py-2 text-sm bg-white">
+        </label>
+        <button type="submit" class="bg-success text-white text-sm font-semibold rounded-xl px-5 py-2.5 hover:bg-green-700 transition self-start">
+            Confirmar Commit ({{ $batch->valid_rows }} válidas)
+        </button>
+    </form>
     @endif
 
     <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">

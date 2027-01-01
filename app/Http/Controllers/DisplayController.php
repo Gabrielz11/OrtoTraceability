@@ -2,9 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Modules\Material\Domain\Models\Material;
 use App\Modules\Surgery\Domain\Models\Surgery;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Str;
 
 class DisplayController extends Controller
 {
@@ -18,13 +21,13 @@ class DisplayController extends Controller
         // URL assinada sem validade tem assinatura correta para sempre: é recusada.
         abort_unless($request->has('expires'), 403);
 
-        // Load relationships needed for the display
-        $surgery->load(['materials' => function ($query) {
-            $query->orderBy('pivot_updated_at', 'desc');
-        }]);
-
+        // A tela fica exposta numa sala: nunca o model inteiro, só o que ela mostra.
         return view('display.surgery', [
-            'surgery' => $surgery,
+            'surgeryId'       => $surgery->id,
+            'patientInitials' => $this->initials($surgery->paciente),
+            'procedure'       => $surgery->procedimento,
+            'hospital'        => $surgery->hospital,
+            'materials'       => $this->materialRows($surgery),
         ]);
     }
 
@@ -51,13 +54,31 @@ class DisplayController extends Controller
      */
     public function materialsStatus(Surgery $surgery)
     {
-        $materials = $surgery->materials()
-            ->withPivot('acao')
-            ->orderBy('surgery_material.updated_at', 'desc')
-            ->get();
-
         return response()->json([
-            'materials' => $materials
+            'materials' => $this->materialRows($surgery),
         ]);
+    }
+
+    private function materialRows(Surgery $surgery): Collection
+    {
+        return $surgery->materials()
+            ->orderBy('surgery_material.updated_at', 'desc')
+            ->get()
+            ->map(fn (Material $material) => [
+                'id'           => $material->id,
+                'nome'         => $material->nome,
+                'lote'         => $material->lote,
+                'numero_serie' => $material->numero_serie,
+                'pivot'        => ['acao' => $material->pivot->acao],
+            ]);
+    }
+
+    /** "Maria da Silva" vira "M. S.": partículas do nome não entram. */
+    private function initials(string $name): string
+    {
+        return Str::of($name)->squish()->explode(' ')
+            ->reject(fn (string $word) => $word === '' || in_array(Str::lower($word), ['da', 'de', 'do', 'das', 'dos', 'e'], true))
+            ->map(fn (string $word) => Str::upper(Str::substr($word, 0, 1)) . '.')
+            ->implode(' ');
     }
 }

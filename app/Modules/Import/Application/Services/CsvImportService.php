@@ -4,6 +4,7 @@ namespace App\Modules\Import\Application\Services;
 
 use App\Models\User;
 use App\Modules\Billing\Application\Services\BillingObservationService;
+use App\Modules\Billing\Domain\Exceptions\UnauthorizedReplacement;
 use App\Modules\Evidence\Application\Services\SecurityAuditService;
 use App\Modules\Identity\Domain\Models\Tenant;
 use App\Modules\Import\Domain\Models\ImportBatch;
@@ -11,6 +12,7 @@ use App\Modules\Import\Domain\Models\SourceRecord;
 use App\Modules\Stock\Domain\Models\ProductTemplate;
 use App\Modules\Surgery\Domain\Models\Surgery;
 use DomainException;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -159,8 +161,70 @@ class CsvImportService
         });
     }
 
-    public function commitBatch(ImportBatch $batch, User $actor): ImportBatch
+    /**
+     * Documentos de um lote ainda não efetivado que substituiriam uma fatura vigente.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function pendingReplacements(ImportBatch $batch): array
     {
+        if ($batch->status !== 'staged' || $batch->import_type !== 'billing_observations') {
+            return [];
+        }
+
+        $records = SourceRecord::where('import_batch_id', $batch->id)->where('status', 'valid')->orderBy('row_number')->get();
+        $replacements = [];
+
+        foreach ($this->billingDocuments($records) as $group) {
+            $first = $group->first()->normalized_payload;
+            $surgery = Surgery::find($first['surgery_id']);
+
+            if ($surgery && $found = $this->billingService->pendingReplacement($surgery, $first['document_ref'], $this->billingLines($group))) {
+                $replacements[] = ['surgery_id' => $surgery->id, 'document_ref' => $first['document_ref']] + $found;
+            }
+        }
+
+        return $replacements;
+    }
+
+    /**
+     * Linhas válidas por (surgery_id, document_ref), em ordem de cirurgia: a mesma em que são travadas,
+     * para duas importações não se bloquearem mutuamente.
+     */
+    private function billingDocuments(Collection $records): Collection
+    {
+        return $records
+            ->groupBy(fn ($r) => $r->normalized_payload['surgery_id'] . '|' . $r->normalized_payload['document_ref'])
+            ->sortBy(fn ($group) => (int) $group->first()->normalized_payload['surgery_id']);
+    }
+
+    private function billingLines(Collection $records): array
+    {
+        return $records->map(function ($record) {
+            $n = $record->normalized_payload;
+
+            return [
+                'product_template_id' => $n['product_template_id'],
+                'product_ref'         => $n['product_code'],
+                'business_line_key'   => $n['business_line_key'],
+                'quantity'            => $n['quantity'],
+                'uom'                 => 'EA',
+                'unit_price'          => $n['unit_price'],
+                'currency'            => $n['currency'],
+                'line_type'           => $n['line_type'],
+            ];
+        })->values()->all();
+    }
+
+    /**
+     * @param ?string $replacementReason motivo informado ao autorizar substituições; sem ele nenhuma é feita
+     * @param array<int,int> $replaceable ids das revisões vigentes mostradas na conferência
+     */
+    public function commitBatch(ImportBatch $batch, User $actor, ?string $replacementReason = null, array $replaceable = []): ImportBatch
+    {
+        $replacementReason = trim((string) $replacementReason);
+        $replaceable = $replacementReason === '' ? [] : array_map('intval', $replaceable);
+
         if ((int) $batch->tenant_id !== (int) $actor->tenant_id) {
             throw new DomainException('Lote de importação fora do escopo do tenant autenticado.');
         }
@@ -173,7 +237,7 @@ class CsvImportService
             return $batch->load('records');
         }
 
-        return DB::transaction(function () use ($batch, $actor) {
+        return DB::transaction(function () use ($batch, $actor, $replacementReason, $replaceable) {
             /** @var ImportBatch $locked */
             $locked = ImportBatch::withoutGlobalScope('tenant')
                 ->whereKey($batch->id)
@@ -235,37 +299,28 @@ class CsvImportService
                     $committedCount++;
                 }
             } elseif ($locked->import_type === 'billing_observations') {
-                // Agrupa linhas válidas por (surgery_id, document_ref)
-                $groups = $validRecords->groupBy(fn ($r) => $r->normalized_payload['surgery_id'] . '|' . $r->normalized_payload['document_ref']);
-
-                foreach ($groups as $groupRecords) {
+                foreach ($this->billingDocuments($validRecords) as $groupRecords) {
                     $first   = $groupRecords->first()->normalized_payload;
                     $surgery = Surgery::withoutGlobalScope('tenant')
                         ->where('tenant_id', $locked->tenant_id)
                         ->whereKey($first['surgery_id'])
                         ->firstOrFail();
 
-                    $lines = [];
-                    foreach ($groupRecords as $rec) {
-                        $n = $rec->normalized_payload;
-                        $lines[] = [
-                            'product_template_id' => $n['product_template_id'],
-                            'product_ref'         => $n['product_code'],
-                            'business_line_key'   => $n['business_line_key'],
-                            'quantity'            => $n['quantity'],
-                            'uom'                 => 'EA',
-                            'unit_price'          => $n['unit_price'],
-                            'currency'            => $n['currency'],
-                            'line_type'           => $n['line_type'],
-                        ];
+                    try {
+                        $observation = $this->billingService->recordRevision(
+                            $surgery,
+                            $first['document_ref'],
+                            $this->billingLines($groupRecords),
+                            sourceSystem: $locked->source_system,
+                            // Só vale quando o documento já existe e o conteúdo mudou.
+                            revisionReason: "Importação CSV, lote #{$locked->id}: {$replacementReason}",
+                            replaceable: $replaceable,
+                        );
+                    } catch (UnauthorizedReplacement $e) {
+                        throw new DomainException($e->getMessage() . ($replacementReason === ''
+                            ? ' Nada foi gravado: confira as substituições, marque a autorização e informe o motivo.'
+                            : ' Essa substituição não foi mostrada e nada foi gravado: confira o lote de novo.'));
                     }
-
-                    $observation = $this->billingService->recordRevision(
-                        $surgery,
-                        $first['document_ref'],
-                        $lines,
-                        sourceSystem: $locked->source_system,
-                    );
 
                     foreach ($groupRecords as $rec) {
                         $rec->update([
@@ -300,7 +355,7 @@ class CsvImportService
             );
 
             return $locked->fresh('records');
-        });
+        }, 3);
     }
 
     /**

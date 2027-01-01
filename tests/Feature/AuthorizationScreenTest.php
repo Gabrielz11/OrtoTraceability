@@ -8,6 +8,7 @@ use App\Modules\Authorization\Domain\Models\Authorization;
 use App\Modules\Authorization\Domain\Models\AuthorizationItem;
 use App\Modules\Evidence\Domain\Models\SecurityAuditEvent;
 use App\Modules\Identity\Domain\Models\Tenant;
+use App\Modules\Stock\Domain\CatalogCodeIndex;
 use App\Modules\Stock\Domain\Models\ProductTemplate;
 use App\Modules\Surgery\Domain\Models\Surgery;
 use DomainException;
@@ -199,6 +200,36 @@ class AuthorizationScreenTest extends TestCase
         $this->assertSame(0, AuthorizationItem::where('codigo_produto', 'GF-PARAF')->count());
     }
 
+    public function test_catalog_code_is_compared_ignoring_case_and_outer_spaces(): void
+    {
+        $draft = $this->draft([]);
+        $add = fn (string $code) => $this->service->addItem($draft, ['codigo_produto' => $code, 'descricao_produto' => 'Livre', 'quantidade_autorizada' => 1]);
+
+        foreach (['gf-paraf', "  GF-Paraf\t", "\u{00A0}GF-PARAF"] as $code) {
+            try {
+                $add($code);
+                $this->fail("Código aceito: {$code}");
+            } catch (DomainException $e) {
+                $this->assertStringContainsString('Escolha o produto na lista', $e->getMessage());
+            }
+        }
+
+        // Acento distingue nos dois bancos.
+        $this->assertNotNull($add('GF-PÁRAF')->id);
+    }
+
+    public function test_products_differing_only_by_case_are_not_guessed(): void
+    {
+        $upper = (new ProductTemplate)->forceFill(['id' => 1, 'codigo' => 'AB-1']);
+        $lower = (new ProductTemplate)->forceFill(['id' => 2, 'codigo' => 'ab-1']);
+        $index = new CatalogCodeIndex([$upper, $lower]);
+
+        $this->assertSame($lower, $index->match('ab-1'));
+        $this->assertNull($index->match('Ab-1'));
+        $this->assertTrue($index->contains('Ab-1'));
+        $this->assertFalse($index->contains(' '));
+    }
+
     public function test_code_of_another_tenant_is_free_text(): void
     {
         $tenantB = Tenant::create(['slug' => 'tenant-b-code', 'name' => 'Tenant B', 'active' => true]);
@@ -216,7 +247,7 @@ class AuthorizationScreenTest extends TestCase
         $current = $this->service->confirm($this->draft(), 'complete');
         // Item gravado antes da regra: código do catálogo, sem produto.
         $legacy = $current->items()->sole();
-        $legacy->update(['codigo_produto' => 'GF-PARAF', 'descricao_produto' => 'Descrição antiga']);
+        $legacy->update(['codigo_produto' => ' gf-paraf', 'descricao_produto' => 'Descrição antiga']);
 
         $html = $this->tab();
 

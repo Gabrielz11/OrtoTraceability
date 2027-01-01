@@ -14,7 +14,7 @@
             <td class="px-4 py-3 font-mono text-xs whitespace-nowrap">{{ $item->codigo_produto ?? '—' }}</td>
             <td class="px-4 py-3 font-semibold">
                 {{ $item->descricao_produto }}
-                @if(!$item->product_template_id && !in_array($item->codigo_produto, $catalog_codes, true))
+                @if(!$item->product_template_id && !$catalog_codes->match($item->codigo_produto))
                     <span data-unmapped class="ml-2 inline-block whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-700">{{ __('Não mapeado') }}</span>
                 @endif
             </td>

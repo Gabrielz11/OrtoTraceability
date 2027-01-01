@@ -12,6 +12,7 @@ use App\Modules\Evidence\Application\Services\EvidenceService;
 use App\Modules\Evidence\Domain\Models\EvidenceLink;
 use App\Modules\Kit\Domain\Models\KitTemplate;
 use App\Modules\Material\Domain\Models\Material;
+use App\Modules\Stock\Domain\CatalogCodeIndex;
 use App\Modules\Stock\Domain\Models\ProductTemplate;
 use App\Modules\Stock\Domain\Models\StockItem;
 use App\Modules\Surgery\Application\Services\SurgeryMaterialService;
@@ -102,7 +103,7 @@ class SurgeryController extends Controller
 
         $authorizations = $surgery->authorizations()->with('items')->get();
         // Inclui os inativos: item antigo com código de catálogo continua identificado.
-        $catalog_codes = $all_products->pluck('codigo')->all();
+        $catalog_codes = new CatalogCodeIndex($all_products);
 
         $evidences = EvidenceLink::with('evidence')
             ->where('entity_type', 'surgery')

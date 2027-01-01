@@ -6,6 +6,7 @@ use App\Modules\Authorization\Domain\Models\Authorization;
 use App\Modules\Authorization\Domain\Models\AuthorizationItem;
 use App\Modules\Evidence\Application\Services\SecurityAuditService;
 use App\Modules\Identity\Domain\Models\Tenant;
+use App\Modules\Stock\Domain\CatalogCodeIndex;
 use App\Modules\Stock\Domain\Models\ProductTemplate;
 use App\Modules\Surgery\Domain\Models\Surgery;
 use Closure;
@@ -369,7 +370,7 @@ class AuthorizationService
             $item['codigo_produto'] = $product->codigo;
             $item['descricao_produto'] = $product->nome;
         } elseif (!empty($item['codigo_produto'])
-            && ProductTemplate::where('tenant_id', $authorization->tenant_id)->where('codigo', $item['codigo_produto'])->exists()) {
+            && CatalogCodeIndex::forTenant((int) $authorization->tenant_id)->contains($item['codigo_produto'])) {
             throw new DomainException("O código {$item['codigo_produto']} é de um produto do catálogo. Escolha o produto na lista.");
         }
 

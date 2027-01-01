@@ -1,10 +1,9 @@
 @php
-    $byCode = $all_products->keyBy('codigo');
-    $rows = collect(old('items') ?? $auth->items->map(function ($item) use ($all_products, $byCode) {
+    $rows = collect(old('items') ?? $auth->items->map(function ($item) use ($all_products, $catalog_codes) {
         // Item antigo com código do catálogo e sem produto chega com o produto já selecionado.
         $product = $item->product_template_id
             ? $all_products->firstWhere('id', $item->product_template_id)
-            : $byCode->get($item->codigo_produto);
+            : $catalog_codes->match($item->codigo_produto);
 
         return [
             'product_template_id'   => $product?->id,

@@ -20,6 +20,8 @@ class AuthorizationLifecycleTest extends TestCase
 {
     use RefreshDatabase;
 
+    private const ITEMS = [['descricao_produto' => 'Parafuso Demo', 'quantidade_autorizada' => 1]];
+
     private Surgery $surgery;
     private AuthorizationService $service;
 
@@ -100,12 +102,12 @@ class AuthorizationLifecycleTest extends TestCase
     public function test_only_the_current_authorization_can_be_revised(): void
     {
         $draft = $this->draft();
-        $this->assertRefused('vigente', fn () => $this->service->createRevision($draft, [], [], 'Motivo'));
+        $this->assertRefused('vigente', fn () => $this->service->createRevision($draft, [], self::ITEMS, 'Motivo'));
 
         $v1 = $this->service->confirm($draft, 'complete');
-        $v2 = $this->service->createRevision($v1, [], [], 'Motivo');
+        $v2 = $this->service->createRevision($v1, [], self::ITEMS, 'Motivo');
         // $v1 ainda diz "confirmed" em memória: vale o estado relido sob lock.
-        $this->assertRefused('vigente', fn () => $this->service->createRevision($v1, [], [], 'Motivo'));
+        $this->assertRefused('vigente', fn () => $this->service->createRevision($v1, [], self::ITEMS, 'Motivo'));
 
         $this->assertSame('superseded', $v1->fresh()->document_state);
         $this->assertSame('confirmed', $v2->fresh()->document_state);
@@ -120,7 +122,7 @@ class AuthorizationLifecycleTest extends TestCase
 
         foreach ([
             fn () => $this->service->confirm($draft, 'complete', reason: 'Motivo'),
-            fn () => $this->service->createRevision($current, [], [], 'Motivo'),
+            fn () => $this->service->createRevision($current, [], self::ITEMS, 'Motivo'),
         ] as $action) {
             try {
                 $action();
@@ -137,14 +139,14 @@ class AuthorizationLifecycleTest extends TestCase
         $current = $this->service->confirm($this->draft(), 'complete', $start);
 
         foreach ([$start->copy()->subSecond(), now()->addHour()] as $outside) {
-            $this->assertRefused('vigência', fn () => $this->service->createRevision($current, [], [], 'Motivo', effectiveAt: $outside));
+            $this->assertRefused('vigência', fn () => $this->service->createRevision($current, [], self::ITEMS, 'Motivo', effectiveAt: $outside));
             $draft = $this->draft();
             $this->assertRefused('vigência', fn () => $this->service->confirm($draft, 'complete', $outside, 'Motivo'));
         }
         $this->assertSame('confirmed', $current->fresh()->document_state);
 
         // No limite inferior as duas têm a mesma vigência, e a revisão maior prevalece.
-        $new = $this->service->createRevision($current, [], [], 'Motivo', effectiveAt: $start);
+        $new = $this->service->createRevision($current, [], self::ITEMS, 'Motivo', effectiveAt: $start);
         $this->assertSame($new->id, $this->service->resolveEffectiveAuthorization($this->surgery)['authorization']->id);
     }
 
@@ -178,7 +180,7 @@ class AuthorizationLifecycleTest extends TestCase
         $draft = $this->draft();
         $this->service->update($draft, ['plano_saude' => 'Plano Sigiloso', 'observacoes' => 'Texto livre']);
         $this->service->removeItem($this->service->addItem($draft, ['descricao_produto' => 'Extra', 'quantidade_autorizada' => 1]));
-        $this->service->createRevision($this->service->confirm($draft, 'complete'), [], [], 'Motivo');
+        $this->service->createRevision($this->service->confirm($draft, 'complete'), [], self::ITEMS, 'Motivo');
 
         $events = SecurityAuditEvent::where('stream', 'authorization')->orderBy('sequence')->get();
 

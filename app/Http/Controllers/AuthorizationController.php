@@ -52,8 +52,9 @@ class AuthorizationController extends Controller
     public function addItem(Request $request, Authorization $authorization): RedirectResponse|JsonResponse
     {
         $validated = $request->validate([
+            'product_template_id'   => ['nullable', TenantRule::exists('product_templates')],
             'codigo_produto'        => 'nullable|string|max:255',
-            'descricao_produto'     => 'required|string|max:255',
+            'descricao_produto'     => 'required_without:product_template_id|nullable|string|max:255',
             'quantidade_autorizada' => 'required|integer|min:1',
             'valor_unitario'        => 'nullable|numeric',
             'coberto'               => 'boolean',
@@ -62,16 +63,27 @@ class AuthorizationController extends Controller
         return $this->attempt($request, function () use ($authorization, $validated) {
             $this->service->addItem($authorization, $validated);
 
-            return back()->with('success', 'Item adicionado à autorização.');
+            return $this->toAuthorizationTab($authorization, 'Item adicionado à autorização.');
         });
     }
 
     public function removeItem(Request $request, Authorization $authorization, AuthorizationItem $item): RedirectResponse|JsonResponse
     {
-        return $this->attempt($request, function () use ($item) {
+        return $this->attempt($request, function () use ($authorization, $item) {
             $this->service->removeItem($item);
 
-            return back()->with('success', 'Item removido.');
+            return $this->toAuthorizationTab($authorization, 'Item removido.');
+        });
+    }
+
+    public function discard(Request $request, Authorization $authorization): RedirectResponse|JsonResponse
+    {
+        $validated = $request->validate(['reason' => 'required|string|max:1000']);
+
+        return $this->attempt($request, function () use ($authorization, $validated) {
+            $this->service->discard($authorization, $validated['reason']);
+
+            return $this->toAuthorizationTab($authorization, 'Rascunho descartado.');
         });
     }
 
@@ -114,7 +126,7 @@ class AuthorizationController extends Controller
             'items'                         => 'required_unless:completeness_status,not_applicable|array',
             'items.*.product_template_id'   => ['nullable', TenantRule::exists('product_templates')],
             'items.*.codigo_produto'        => 'nullable|string|max:255',
-            'items.*.descricao_produto'     => 'required|string|max:255',
+            'items.*.descricao_produto'     => 'required_without:items.*.product_template_id|nullable|string|max:255',
             'items.*.quantidade_autorizada' => 'required|integer|min:1',
             'items.*.uom'                   => 'sometimes|required|string|max:16',
             'items.*.valor_unitario'        => 'nullable|numeric',

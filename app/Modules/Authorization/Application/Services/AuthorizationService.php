@@ -6,6 +6,7 @@ use App\Modules\Authorization\Domain\Models\Authorization;
 use App\Modules\Authorization\Domain\Models\AuthorizationItem;
 use App\Modules\Evidence\Application\Services\SecurityAuditService;
 use App\Modules\Identity\Domain\Models\Tenant;
+use App\Modules\Stock\Domain\Models\ProductTemplate;
 use App\Modules\Surgery\Domain\Models\Surgery;
 use Closure;
 use DomainException;
@@ -61,7 +62,7 @@ class AuthorizationService
         return $this->withAuthorizationLock($authorization, function (Authorization $locked) use ($itemData) {
             $this->assertDraft($locked, 'Não é possível alterar itens de uma autorização confirmada. Crie uma nova revisão (BR-011).');
 
-            $item = AuthorizationItem::create(array_merge($itemData, ['authorization_id' => $locked->id]));
+            $item = AuthorizationItem::create($this->itemAttributes($locked, $itemData));
             $this->record('authorization.item_added', $locked, ['item_id' => $item->id]);
 
             return $item;
@@ -82,6 +83,21 @@ class AuthorizationService
         });
     }
 
+    /** Tira do fluxo um rascunho que não vai ser confirmado. O número da revisão não é reaproveitado. */
+    public function discard(Authorization $authorization, string $reason): Authorization
+    {
+        $reason = $this->requireReason($reason, 'Informe o motivo do descarte.');
+
+        return $this->withAuthorizationLock($authorization, function (Authorization $locked) use ($reason) {
+            $this->assertDraft($locked, 'Somente autorizações em rascunho podem ser descartadas.');
+
+            $locked->update(['document_state' => 'voided', 'revision_reason' => $reason]);
+            $this->record('authorization.discarded', $locked);
+
+            return $locked;
+        });
+    }
+
     /**
      * Confirma um rascunho, que passa a ser imutável. Se já houver guia vigente, ela é substituída:
      * exige motivo e perfil admin.
@@ -96,6 +112,7 @@ class AuthorizationService
 
         return $this->withAuthorizationLock($authorization, function (Authorization $locked) use ($completenessStatus, $effectiveAt, $reason) {
             $this->assertDraft($locked, 'Somente autorizações em rascunho podem ser confirmadas.');
+            $this->assertHasItems($completenessStatus, $locked->items()->exists());
 
             $history = $this->confirmedHistory($locked->surgery_id);
             $current = $history->firstWhere('document_state', 'confirmed');
@@ -142,6 +159,7 @@ class AuthorizationService
     ): Authorization {
         $this->assertCompleteness($completenessStatus);
         $reason = $this->requireReason($reason);
+        $this->assertHasItems($completenessStatus, $items !== []);
 
         return $this->withAuthorizationLock($previous, function (Authorization $current) use ($data, $items, $reason, $completenessStatus, $effectiveAt) {
             $this->assertMayReplace();
@@ -313,11 +331,19 @@ class AuthorizationService
         }
     }
 
-    private function requireReason(?string $reason): string
+    /** Sem itens, uma guia "completa" diria que nada foi autorizado, e todo consumo viraria excesso. */
+    private function assertHasItems(string $completenessStatus, bool $hasItems): void
+    {
+        if ($completenessStatus === 'complete' && !$hasItems) {
+            throw new DomainException('Para confirmar como completa, a autorização precisa de ao menos um item.');
+        }
+    }
+
+    private function requireReason(?string $reason, string $message = 'Motivo da substituição da autorização vigente é obrigatório (BR-015).'): string
     {
         $reason = trim((string) $reason);
         if ($reason === '') {
-            throw new DomainException('Motivo da substituição da autorização vigente é obrigatório (BR-015).');
+            throw new DomainException($message);
         }
 
         return $reason;
@@ -326,8 +352,22 @@ class AuthorizationService
     private function createItems(Authorization $authorization, array $items): void
     {
         foreach ($items as $item) {
-            AuthorizationItem::create(array_merge($item, ['authorization_id' => $authorization->id]));
+            AuthorizationItem::create($this->itemAttributes($authorization, $item));
         }
+    }
+
+    /** Item escolhido do catálogo leva o código de lá; a descrição informada é mantida, se houver. */
+    private function itemAttributes(Authorization $authorization, array $item): array
+    {
+        if (!empty($item['product_template_id'])) {
+            $product = ProductTemplate::where('tenant_id', $authorization->tenant_id)->find($item['product_template_id'])
+                ?? throw new DomainException('Produto não encontrado no catálogo.');
+
+            $item['codigo_produto'] = $product->codigo;
+            $item['descricao_produto'] = ($item['descricao_produto'] ?? null) ?: $product->nome;
+        }
+
+        return array_merge($item, ['authorization_id' => $authorization->id]);
     }
 
     /** Só referências e nomes de campos: plano de saúde, motivo e observações não entram na trilha. */

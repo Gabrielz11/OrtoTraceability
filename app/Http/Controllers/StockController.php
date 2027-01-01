@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Modules\Stock\Domain\Events\StockItemReceived;
 use App\Modules\Stock\Domain\Models\ProductTemplate;
 use App\Modules\Stock\Domain\Models\StockItem;
+use App\Support\TenantRule;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Event;
 
@@ -76,7 +77,7 @@ class StockController extends Controller
     public function storeProduct(Request $request)
     {
         $validated = $request->validate([
-            'codigo'              => 'required|string|max:100|unique:product_templates,codigo',
+            'codigo'              => ['required', 'string', 'max:100', TenantRule::unique('product_templates', 'codigo')],
             'nome'                => 'required|string|max:255',
             'fabricante'          => 'required|string|max:255',
             'tipo'                => 'required|in:implante_esteril,instrumental,consumivel',
@@ -106,7 +107,7 @@ class StockController extends Controller
     public function updateProduct(Request $request, ProductTemplate $product)
     {
         $validated = $request->validate([
-            'codigo'              => 'required|string|max:100|unique:product_templates,codigo,' . $product->id,
+            'codigo'              => ['required', 'string', 'max:100', TenantRule::unique('product_templates', 'codigo')->ignore($product->id)],
             'nome'                => 'required|string|max:255',
             'fabricante'          => 'required|string|max:255',
             'tipo'                => 'required|in:implante_esteril,instrumental,consumivel',
@@ -141,9 +142,10 @@ class StockController extends Controller
             'lote'         => $product->requer_lote
                                 ? 'required|string|max:100'
                                 : 'nullable|string|max:100',
-            'numero_serie' => $product->requer_numero_serie
-                                ? 'required|string|max:100|unique:stock_items,numero_serie'
-                                : 'nullable|string|max:100|unique:stock_items,numero_serie',
+            'numero_serie' => [
+                $product->requer_numero_serie ? 'required' : 'nullable', 'string', 'max:100',
+                TenantRule::unique('stock_items', 'numero_serie')->where('product_template_id', $product->id),
+            ],
             'validade'     => 'nullable|date',
             'tamanho'      => 'nullable|string|max:50',
             'quantidade'   => 'required|integer|min:1|max:9999',

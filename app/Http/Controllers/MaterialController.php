@@ -50,7 +50,7 @@ class MaterialController extends Controller
         $validated = $request->validate([
             'nome' => 'required|string|max:255',
             'lote' => 'required|string',
-            'numero_serie' => 'nullable|string|unique:material_items,numero_serie',
+            'numero_serie' => ['nullable', 'string', TenantRule::unique('material_items', 'numero_serie')],
             'validade' => 'required|date',
             'fabricante' => 'required|string',
             'status' => 'required|in:em_estoque,reservado,implantado_usado,descartado,devolvido_ao_fornecedor',
@@ -84,7 +84,7 @@ class MaterialController extends Controller
         $validated = $request->validate([
             'nome' => 'required|string|max:255',
             'lote' => ($material->lote ? 'required' : 'nullable') . '|string',
-            'numero_serie' => 'nullable|string|unique:material_items,numero_serie,' . $material->id,
+            'numero_serie' => ['nullable', 'string', TenantRule::unique('material_items', 'numero_serie')->ignore($material->id)],
             'validade' => ($material->validade ? 'required' : 'nullable') . '|date',
             'fabricante' => 'required|string',
             'status' => 'required|in:em_estoque,reservado,implantado_usado,descartado,devolvido_ao_fornecedor',

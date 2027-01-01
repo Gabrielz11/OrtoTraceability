@@ -556,7 +556,8 @@ class DeterministicAuditEngineService
 
     /**
      * AUD-002: Consumo (U) versus Autorização (A) — delta_auth = max(U - A, 0).
-     * Só linhas com produto do catálogo contam em A; as demais podem deixar o excesso em UNKNOWN.
+     * Só linhas cobertas com produto do catálogo contam em A. As cobertas sem produto (linhas livres) podem deixar
+     * o excesso em UNKNOWN, salvo quando há linha não coberta do próprio produto.
      */
     private function evaluateAud002(array $snap, array $policy): array
     {
@@ -590,8 +591,12 @@ class DeterministicAuditEngineService
         $authorized = [];
         $units      = [];
         $unmapped   = [];
+        $denied     = [];
         foreach ($snap['authorization']['lines'] as $l) {
             if (!$l['coberto']) {
+                if ($l['mapped']) {
+                    $denied[$l['catalog_code']] = true;
+                }
                 continue;
             }
             if (!$l['mapped']) {
@@ -634,7 +639,15 @@ class DeterministicAuditEngineService
             $unit = count($units[$code]) === 1 ? (string) array_key_first($units[$code]) : null;
 
             if (bccomp($delta, '0.0000', 4) > 0) {
-                $doubt = $this->unmappedDoubt($unmapped, $delta, $unit);
+                // Produto negado pela guia não é coberto por linha livre.
+                $isDenied = isset($denied[$code]);
+                $doubt    = $isDenied ? null : $this->unmappedDoubt($unmapped, $delta, $unit);
+                $reason   = match (true) {
+                    $isDenied        => ' A guia negou cobertura para este produto: a diferença está sem cobertura confirmada.',
+                    $doubt !== null  => $doubt,
+                    $unmapped !== [] => ' O excesso também passa da quantidade autorizada sem produto identificado.',
+                    default          => '',
+                };
 
                 $results[] = [
                     'rule_key'       => 'AUD-002',
@@ -648,7 +661,7 @@ class DeterministicAuditEngineService
                     'evidence_refs'  => $authorizationRef,
                     'missing_inputs' => $doubt === null ? [] : array_map(fn ($l) => "authorization_item:{$l['id']}", $unmapped),
                     'explanation'    => "Consumo confirmado ({$u}) excede quantidade autorizada ({$a}) para {$code} em +{$delta} " . ($unit ?? 'EA') . '.'
-                        . ($doubt ?? ($unmapped === [] ? '' : ' O excesso também passa da quantidade autorizada sem produto identificado.')),
+                        . $reason,
                 ];
             } else {
                 $results[] = [
@@ -670,7 +683,7 @@ class DeterministicAuditEngineService
 
     /**
      * Motivo pelo qual as linhas cobertas sem produto impedem concluir que houve excesso, ou null se não
-     * impedem. Cada excesso é comparado sozinho com a soma dessas linhas.
+     * impedem. Cada excesso é comparado sozinho com a soma dessas linhas. O texto pede a identificação do produto.
      *
      * @param list<array<string, mixed>> $unmapped
      */
@@ -686,12 +699,14 @@ class DeterministicAuditEngineService
             }
         }
 
+        $ask = ' Identifique o produto da linha livre na guia.';
+
         if (bccomp($excess, $total, 4) <= 0) {
-            return " Há quantidade autorizada sem produto identificado ({$total} {$unit}) que pode cobrir o excesso.";
+            return " Há quantidade autorizada sem produto identificado ({$total} {$unit}) que pode cobrir o excesso." . $ask;
         }
 
         return $otherUnit
-            ? ' Há quantidade autorizada sem produto identificado em unidade diferente, que não pode ser comparada com o excesso.'
+            ? ' Há quantidade autorizada sem produto identificado em unidade diferente, que não pode ser comparada com o excesso.' . $ask
             : null;
     }
 

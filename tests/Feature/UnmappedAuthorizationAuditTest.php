@@ -46,7 +46,11 @@ class UnmappedAuthorizationAuditTest extends TestCase
             'fora da guia, passa da soma'               => [[['free', 2]], 3, 'FAIL'],
             'não mapeada sem cobertura não soma'        => [[['id', 3], ['free', 5, ['coberto' => false]]], 5, 'FAIL'],
             'produto sem cobertura conta zero'          => [[['id', 5, ['coberto' => false]], ['free', 2]], 3, 'FAIL'],
-            'produto sem cobertura, cabe na soma'       => [[['id', 5, ['coberto' => false]], ['free', 2]], 2, 'UNKNOWN'],
+            'negado não usa a linha livre'              => [[['id', 5, ['coberto' => false]], ['free', 2]], 2, 'FAIL'],
+            'negado, linha livre em outra unidade'      => [[['id', 5, ['coberto' => false]], ['free', 2, ['uom' => 'CX']]], 2, 'FAIL'],
+            'negado identificado só pelo código'        => [[[' sc-screw', 5, ['coberto' => false]], ['free', 2]], 2, 'FAIL'],
+            'negado em parte, acima do coberto'         => [[['id', 3], ['id', 2, ['coberto' => false]], ['free', 2]], 5, 'FAIL'],
+            'negado em parte, dentro do coberto'        => [[['id', 3], ['id', 2, ['coberto' => false]], ['free', 2]], 3, 'PASS'],
             'produto e código somam, dentro'            => [[['id', 3], ['SC-SCREW', 2]], 5, 'PASS'],
             'produto e código somam, acima'             => [[['id', 3], ['SC-SCREW', 2]], 6, 'FAIL'],
             'código com caixa e espaços diferentes'     => [[['id', 3], ['  sc-Screw ', 2]], 5, 'PASS'],
@@ -77,9 +81,22 @@ class UnmappedAuthorizationAuditTest extends TestCase
             $unmapped = $guide->items->where('coberto', true)->whereNull('product_template_id');
             $this->assertSame($unmapped->map(fn ($i) => "authorization_item:{$i->id}")->values()->all(), $occurrence->missing_inputs);
             $this->assertStringContainsString('sem produto identificado', $occurrence->explanation);
+            $this->assertStringContainsString('Identifique o produto', $occurrence->explanation);
         } else {
             $this->assertSame([], $occurrence->missing_inputs);
         }
+    }
+
+    public function test_explanation_says_the_authorization_denied_the_product(): void
+    {
+        $this->authorizeLines([['id', 5, ['coberto' => false]], ['free', 2]]);
+        $this->consume(2);
+
+        $occurrence = $this->aud002($this->audit(), 'product:SC-SCREW');
+
+        $this->assertStringContainsString('A guia negou cobertura para este produto', $occurrence->explanation);
+        $this->assertStringContainsString('sem cobertura confirmada', $occurrence->explanation);
+        $this->assertStringNotContainsString('irregular', $occurrence->explanation);
     }
 
     public function test_snapshot_records_whether_each_line_is_mapped(): void

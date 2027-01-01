@@ -125,13 +125,14 @@ All custody changes flow through [`CustodyLedgerService`](../app/Modules/Traceab
 
 The current rule set version is `1.1.0`; runs recorded under `1.0.0` keep their version and results.
 
-`AUD-002` only counts covered authorization lines mapped to a product of the tenant: by `product_template_id`, or by a code equal to a catalog code ignoring case and outer spaces (compared in PHP by `CatalogCodeIndex`, so MySQL and SQLite agree). Lines of the same product add up, and a product absent from the authorization counts as authorized zero. When consumption exceeds the authorized quantity and there are covered lines without a product, each excess is compared on its own with their total:
+`AUD-002` only counts covered authorization lines mapped to a product of the tenant: by `product_template_id`, or by a code equal to a catalog code ignoring case and outer spaces (compared in PHP by `CatalogCodeIndex`, so MySQL and SQLite agree). Lines of the same product add up, and a product absent from the authorization counts as authorized zero. When consumption exceeds the authorized quantity, a line marked as not covered for that product (matched the same way) settles it: the guide refused the product, so no line without a product can cover it. Otherwise each excess is compared on its own with the total of the covered lines without a product:
 
 | Consumption of the product | Outcome |
 |---|---|
 | Within its authorized quantity | `PASS` |
+| Above it, with a not-covered line for the product, whatever the unit of any line without a product | `FAIL` |
 | Excess fits in the unmapped total, same unit | `UNKNOWN`, with those lines in `missing_inputs` |
-| Excess above that total | `FAIL` |
+| Excess above that total, or no covered line without a product | `FAIL` |
 | Units differ, so the excess cannot be compared | `UNKNOWN` |
 
 Each snapshot line records `mapped` and `catalog_code`. Both are derived from the catalog, so they stay out of the finding fingerprint and do not reopen accepted exceptions of other rules (`UnmappedAuthorizationAuditTest`).

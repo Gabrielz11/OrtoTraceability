@@ -51,19 +51,26 @@ class CsvImportStagingTest extends TestCase
             ->assertForbidden();
 
         // CSV com:
-        // - linha 2: produto válido (tentando spoofing de tenant_id = 999 -> ignorado!)
+        // - linha 2: produto válido
         // - linha 3: texto com payload SQLi literal (não deve alterar banco nem quebrar)
         // - linha 4: Formula Injection (=CMD|...) -> rejeitada
         // - linha 5: tipo enum inválido -> rejeitada
         $csv = implode("\n", [
-            'tenant_id,codigo,nome,fabricante,tipo,categoria,requer_lote,requer_numero_serie',
-            '999,IMP-001,Placa Bloqueada CSV,DemoMed,implante_esteril,trauma,1,0',
-            "999,IMP-002,\"Parafuso'); DROP TABLE product_templates; --\",DemoMed,implante_esteril,trauma,1,0",
-            '999,IMP-003,"=CMD|\'/C calc\'!A0",DemoMed,implante_esteril,trauma,1,0',
-            '999,IMP-004,Produto Invalido,DemoMed,tipo_inexistente,trauma,1,0',
+            'codigo,nome,fabricante,tipo,categoria,requer_lote,requer_numero_serie',
+            'IMP-001,Placa Bloqueada CSV,DemoMed,implante_esteril,trauma,1,0',
+            "IMP-002,\"Parafuso'); DROP TABLE product_templates; --\",DemoMed,implante_esteril,trauma,1,0",
+            'IMP-003,"=CMD|\'/C calc\'!A0",DemoMed,implante_esteril,trauma,1,0',
+            'IMP-004,Produto Invalido,DemoMed,tipo_inexistente,trauma,1,0',
         ]);
 
         Sanctum::actingAs($this->adminA);
+
+        // Spoofing de tenant_id: o arquivo inteiro é recusado e nada fica guardado.
+        $this->post('/api/imports/stage', [
+            'import_type' => 'products',
+            'csv_file'    => UploadedFile::fake()->createWithContent('spoof.csv', "tenant_id,codigo,nome,fabricante,tipo,categoria\n999,IMP-001,Placa,DemoMed,implante_esteril,trauma"),
+        ], ['Accept' => 'application/json'])->assertStatus(422);
+        $this->assertSame(0, ImportBatch::count());
 
         $file = UploadedFile::fake()->createWithContent('produtos.csv', $csv);
         $respStage = $this->post('/api/imports/stage', [
@@ -100,7 +107,7 @@ class CsvImportStagingTest extends TestCase
             ->assertJsonPath('batch.status', 'committed')
             ->assertJsonPath('batch.committed_rows', 2);
 
-        // Apenas linhas válidas foram persistidas, sob tenantA (spoof 999 ignorado) e tabela intacta após SQLi literal
+        // Apenas linhas válidas foram persistidas, sob tenantA, e tabela intacta após SQLi literal
         $p1 = ProductTemplate::where('codigo', 'IMP-001')->first();
         $p2 = ProductTemplate::where('codigo', 'IMP-002')->first();
         $this->assertNotNull($p1);

@@ -14,6 +14,7 @@ use App\Modules\Surgery\Domain\Models\Surgery;
 use DomainException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * Staged CSV import pipeline with security validation, row-level preview,
@@ -38,6 +39,11 @@ class CsvImportService
     private const REQUIRED_HEADERS = [
         'products'             => ['codigo', 'nome', 'fabricante', 'tipo', 'categoria'],
         'billing_observations' => ['surgery_id', 'document_ref', 'business_line_key', 'product_code', 'quantity', 'currency'],
+    ];
+
+    private const OPTIONAL_HEADERS = [
+        'products'             => ['requer_lote', 'requer_numero_serie'],
+        'billing_observations' => ['unit_price', 'line_type'],
     ];
 
     public function __construct(
@@ -67,13 +73,10 @@ class CsvImportService
         $fileSha256   = hash('sha256', $cleanContent);
 
         // Idempotência por arquivo (tenant_id + import_type + file_sha256)
-        $existing = ImportBatch::withoutGlobalScope('tenant')
-            ->where('tenant_id', $tenantId)
-            ->where('import_type', $importType)
-            ->where('file_sha256', $fileSha256)
-            ->first();
+        $batchKey = ['tenant_id' => $tenantId, 'import_type' => $importType, 'file_sha256' => $fileSha256];
+        $existing = ImportBatch::withoutGlobalScope('tenant')->where($batchKey)->first();
 
-        if ($existing) {
+        if ($existing?->status === 'committed') {
             return $existing->load('records');
         }
 
@@ -87,17 +90,22 @@ class CsvImportService
             throw new DomainException('Cabeçalhos obrigatórios ausentes no CSV: ' . implode(', ', $missingHeaders) . '.');
         }
 
+        // Recusa antes de gravar: uma coluna inesperada pode trazer dado de paciente para raw_payload.
+        $unknownHeaders = array_diff(array_filter($parsed['headers'], fn ($h) => $h !== ''), self::REQUIRED_HEADERS[$importType], self::OPTIONAL_HEADERS[$importType]);
+        if (!empty($unknownHeaders)) {
+            throw new DomainException('Colunas não reconhecidas no CSV: ' . Str::limit(implode(', ', $unknownHeaders), 300) . '. Remova-as e envie de novo; nada foi guardado.');
+        }
+
         if (count($parsed['rows']) > CsvSecurityValidator::MAX_ROWS) {
             throw new DomainException('Quantidade de linhas excede o limite máximo permitido (' . CsvSecurityValidator::MAX_ROWS . ').');
         }
 
-        return DB::transaction(function () use ($tenantId, $importType, $sourceSystem, $originalFilename, $fileSha256, $parsed, $actor) {
-            $batch = ImportBatch::create([
-                'tenant_id'         => $tenantId,
-                'import_type'       => $importType,
+        return DB::transaction(function () use ($tenantId, $importType, $sourceSystem, $originalFilename, $fileSha256, $batchKey, $parsed, $actor) {
+            // Arquivo idêntico a um lote não confirmado: as linhas são validadas de novo, no mesmo lote.
+            // createOrFirst cobre dois envios simultâneos; o lock impede a confirmação no meio da validação.
+            $batch = ImportBatch::withoutGlobalScope('tenant')->createOrFirst($batchKey, [
                 'source_system'     => substr(trim($sourceSystem), 0, 64) ?: 'csv_upload',
                 'original_filename' => basename($originalFilename),
-                'file_sha256'       => $fileSha256,
                 'status'            => 'staged',
                 'total_rows'        => count($parsed['rows']),
                 'valid_rows'        => 0,
@@ -106,14 +114,16 @@ class CsvImportService
                 'uploaded_by'       => $actor?->id ?? auth()->id(),
             ]);
 
+            $batch = ImportBatch::withoutGlobalScope('tenant')->whereKey($batch->id)->lockForUpdate()->firstOrFail();
+            if ($batch->status === 'committed') {
+                return $batch->load('records');
+            }
+
             $validCount    = 0;
             $rejectedCount = 0;
 
             foreach ($parsed['rows'] as $index => $rawRow) {
                 $rowNumber = $index + 2; // linha 1 é cabeçalho
-                // Nunca confiar em tenant_id vindo do CSV
-                unset($rawRow['tenant_id']);
-
                 $validation = $importType === 'products'
                     ? $this->validateProductRow($rawRow)
                     : $this->validateBillingRow($rawRow, $tenantId);
@@ -125,10 +135,8 @@ class CsvImportService
                     $rejectedCount++;
                 }
 
-                SourceRecord::create([
+                SourceRecord::withoutGlobalScope('tenant')->updateOrCreate(['import_batch_id' => $batch->id, 'row_number' => $rowNumber], [
                     'tenant_id'          => $tenantId,
-                    'import_batch_id'    => $batch->id,
-                    'row_number'         => $rowNumber,
                     'raw_payload'        => $rawRow,
                     'normalized_payload' => $isValid ? $validation['normalized'] : null,
                     'row_hash'           => hash('sha256', json_encode($rawRow, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)),

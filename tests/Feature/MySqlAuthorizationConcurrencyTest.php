@@ -49,7 +49,9 @@ class MySqlAuthorizationConcurrencyTest extends TestCase
 
     private function draft(): Authorization
     {
-        return $this->service->store($this->surgery, ['plano_saude' => 'Operadora Demo', 'status' => 'recebida']);
+        return $this->service->store($this->surgery, ['plano_saude' => 'Operadora Demo', 'status' => 'recebida'], [
+            ['descricao_produto' => 'Parafuso Demo', 'quantidade_autorizada' => 1],
+        ]);
     }
 
     /** Trecho do filho: avisa que já leu o que precisava e espera a liberação do pai. */
@@ -150,7 +152,7 @@ class MySqlAuthorizationConcurrencyTest extends TestCase
         $adding->wait();
 
         $this->assertStringStartsWith('READY ERR:DomainException', $adding->getOutput(), $this->describe($adding));
-        $this->assertSame(0, AuthorizationItem::count());
+        $this->assertSame(0, AuthorizationItem::where('descricao_produto', 'Tardio')->count());
     }
 
     public function test_the_same_invoice_sent_twice_creates_one_revision(): void

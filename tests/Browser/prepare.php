@@ -36,10 +36,15 @@ if (config('database.default') !== 'sqlite' || config('database.connections.sqli
 Artisan::call('migrate:fresh', ['--seed' => true, '--force' => true]);
 
 $surgery = Surgery::where('paciente', 'Paciente A-001')->with('materials')->firstOrFail();
+// Cirurgia sem guia nem cobrança, para o teste preencher pela tela.
+$blank = $surgery->replicate();
+$blank->save();
+
 URL::forceRootUrl(config('app.url'));
 
 file_put_contents("{$dir}/fixture.json", json_encode([
     'kioskUrl'  => URL::temporarySignedRoute('display.surgery', now()->addHours(config('kiosk.url_ttl_hours')), ['surgery' => $surgery->id]),
     'surgeryId' => $surgery->id,
+    'blankSurgeryId' => $blank->id,
     'materials' => $surgery->materials->pluck('nome')->all(),
 ]));

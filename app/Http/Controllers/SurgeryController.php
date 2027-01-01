@@ -101,6 +101,10 @@ class SurgeryController extends Controller
 
         $surgery->load(['materials', 'kits.kitTemplate', 'authorization.items']);
 
+        $authorizations = $surgery->authorizations()->with('items')->get();
+        // Inclui os inativos: item antigo com código de catálogo continua identificado.
+        $catalog_codes = ProductTemplate::pluck('codigo')->all();
+
         $evidences = EvidenceLink::with('evidence')
             ->where('entity_type', 'surgery')
             ->where('entity_id', $surgery->id)
@@ -115,6 +119,10 @@ class SurgeryController extends Controller
             ->where('surgery_id', $surgery->id)
             ->latest('id')
             ->get();
+
+        $correcting = $billingObservations
+            ->where('document_state', 'confirmed')
+            ->firstWhere('id', (int) request()->query('corrigir'));
 
         $auditRuns = AuditRun::with('occurrences')
             ->where('surgery_id', $surgery->id)
@@ -134,6 +142,9 @@ class SurgeryController extends Controller
             'catalog_products',
             'evidences',
             'billingObservations',
+            'correcting',
+            'authorizations',
+            'catalog_codes',
             'auditRuns',
             'findings',
         ));
@@ -265,57 +276,55 @@ class SurgeryController extends Controller
 
     public function recordBilling(Request $request, Surgery $surgery)
     {
+        // Valores decimais chegam e seguem como texto: nunca passam por float.
+        $decimal = ['string', 'regex:/^\d{1,10}(\.\d{1,4})?$/'];
+
         $validated = $request->validate([
-            'document_ref'        => 'required|string|max:100',
-            'product_template_id' => 'required|integer',
-            'business_line_key'   => 'required|string|max:100',
-            'quantity'            => 'required|numeric|gt:0',
-            'unit_price'          => 'nullable|numeric|gte:0',
-            'currency'            => 'required|string|size:3',
-            'line_type'           => 'required|in:charge,credit_reversal',
-            'revision_reason'     => 'nullable|string|max:255',
+            'document_ref'                => 'required|string|max:100',
+            'supersedes_id'               => ['nullable', TenantRule::exists('billing_observations')],
+            'revision_reason'             => 'nullable|string|max:255',
+            'lines'                       => 'required|array|min:1|max:100',
+            'lines.*.product_template_id' => ['nullable', TenantRule::exists('product_templates')],
+            'lines.*.product_ref'         => 'required_without:lines.*.product_template_id|nullable|string|max:100',
+            'lines.*.business_line_key'   => 'required|string|max:100',
+            'lines.*.quantity'            => ['required', ...$decimal],
+            'lines.*.unit_price'          => ['nullable', ...$decimal],
+            'lines.*.currency'            => 'required|string|size:3',
+            'lines.*.line_type'           => 'required|in:charge,credit_reversal',
+            'lines.*.uom'                 => 'sometimes|required|string|max:16',
+            'lines.*.item_category'       => 'sometimes|required|in:implant_consumable,reusable_instrument,service,unknown',
         ]);
 
-        $product = ProductTemplate::find($validated['product_template_id']);
-        if (!$product) {
-            return redirect()
-                ->route('surgeries.show', ['surgery' => $surgery, 'tab' => 'evidence'])
-                ->with('error', 'Produto não encontrado no catálogo do tenant autenticado.');
-        }
+        $codes = ProductTemplate::whereIn('id', array_filter(array_column($validated['lines'], 'product_template_id')))
+            ->pluck('codigo', 'id');
 
-        $previous = BillingObservation::where('surgery_id', $surgery->id)
-            ->where('external_document_ref', $validated['document_ref'])
-            ->where('document_state', 'confirmed')
-            ->latest('revision')
-            ->first();
+        $lines = array_map(function (array $line) use ($codes) {
+            if (!empty($line['product_template_id'])) {
+                $line['product_ref'] = $codes[$line['product_template_id']];
+            }
+            $line['currency'] = strtoupper($line['currency']);
+
+            return $line;
+        }, array_values($validated['lines']));
+
+        $back = redirect()->route('surgeries.show', ['surgery' => $surgery, 'tab' => 'evidence']);
 
         try {
-            $this->billingService->recordRevision(
+            $observation = $this->billingService->recordRevision(
                 $surgery,
                 $validated['document_ref'],
-                [[
-                    'product_template_id' => $product->id,
-                    'product_ref'         => $product->codigo,
-                    'business_line_key'   => $validated['business_line_key'],
-                    'quantity'            => (string) $validated['quantity'],
-                    'uom'                 => 'EA',
-                    'unit_price'          => $validated['unit_price'] !== null && $validated['unit_price'] !== '' ? (string) $validated['unit_price'] : null,
-                    'currency'            => strtoupper($validated['currency']),
-                    'line_type'           => $validated['line_type'],
-                ]],
-                supersedes: $previous,
-                revisionReason: $validated['revision_reason'] ?? null,
+                $lines,
                 sourceSystem: 'surgery_ui',
+                supersedes: isset($validated['supersedes_id']) ? BillingObservation::find($validated['supersedes_id']) : null,
+                revisionReason: $validated['revision_reason'] ?? null,
             );
-
-            return redirect()
-                ->route('surgeries.show', ['surgery' => $surgery, 'tab' => 'evidence'])
-                ->with('success', 'Observação de cobrança registrada com precisão decimal.');
         } catch (DomainException $e) {
-            return redirect()
-                ->route('surgeries.show', ['surgery' => $surgery, 'tab' => 'evidence'])
-                ->with('error', $e->getMessage());
+            return back()->withInput()->with('error', $e->getMessage());
         }
+
+        return $back->with('success', $observation->wasRecentlyCreated
+            ? 'Observação de cobrança registrada com precisão decimal.'
+            : 'Esta cobrança já estava registrada; nada foi duplicado.');
     }
 
     public function runAudit(Request $request, Surgery $surgery)
